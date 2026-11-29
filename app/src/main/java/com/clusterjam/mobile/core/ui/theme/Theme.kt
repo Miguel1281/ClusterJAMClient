@@ -3,36 +3,40 @@ package com.clusterjam.mobile.core.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
+import com.clusterjam.mobile.R
 
-private val ClusterJamColorScheme =
+private fun clusterJamColorScheme(ink: Color, background: Color) =
     lightColorScheme(
-        primary = JamColors.Ink,
+        primary = ink,
         onPrimary = JamColors.Surface,
         primaryContainer = JamColors.Highlight,
-        onPrimaryContainer = JamColors.Ink,
-        secondary = JamColors.Blue,
+        onPrimaryContainer = ink,
+        secondary = JamColors.Muted,
         onSecondary = JamColors.Surface,
         secondaryContainer = JamColors.Highlight,
-        onSecondaryContainer = JamColors.Ink,
-        tertiary = JamColors.Blue,
+        onSecondaryContainer = ink,
+        tertiary = JamColors.Muted,
         onTertiary = JamColors.Surface,
         tertiaryContainer = JamColors.Highlight,
-        onTertiaryContainer = JamColors.Ink,
-        background = JamColors.Background,
+        onTertiaryContainer = ink,
+        background = background,
         onBackground = JamColors.Text,
         surface = JamColors.Surface,
         onSurface = JamColors.Text,
         surfaceVariant = JamColors.Highlight,
         onSurfaceVariant = JamColors.Muted,
-        surfaceTint = JamColors.Ink,
+        surfaceTint = ink,
         surfaceBright = JamColors.Surface,
-        surfaceDim = JamColors.Background,
+        surfaceDim = JamColors.Highlight,
         surfaceContainerLowest = JamColors.Surface,
-        surfaceContainerLow = JamColors.Background,
-        surfaceContainer = JamColors.Background,
+        surfaceContainerLow = background,
+        surfaceContainer = background,
         surfaceContainerHigh = JamColors.Highlight,
         surfaceContainerHighest = JamColors.Highlight,
-        outline = JamColors.Muted,
+        outline = JamColors.ControlBorder,
         outlineVariant = JamColors.Border,
         error = JamColors.Error,
         onError = JamColors.Surface,
@@ -47,8 +51,10 @@ private val ClusterJamColorScheme =
 /** Fixed identity, independent of wallpaper and system night mode. */
 @Composable
 fun ClusterJAMClientTheme(content: @Composable () -> Unit) {
+    val ink = colorResource(R.color.jam_ink)
+    val background = colorResource(R.color.jam_canvas)
     MaterialTheme(
-        colorScheme = ClusterJamColorScheme,
+        colorScheme = remember(ink, background) { clusterJamColorScheme(ink, background) },
         typography = Typography,
         shapes = JamShapes,
         content = content,

@@ -11,16 +11,18 @@ object JamSpacing {
     val Large = 16.dp
     val Page = 24.dp
     val Section = 32.dp
-    val FormWidth = 480.dp
+    val FormWidth = 440.dp
     val ContentWidth = 840.dp
     val ButtonHeight = 52.dp
+    val Icon = 20.dp
+    val BrandMark = 36.dp
 }
 
 val JamShapes =
     Shapes(
         extraSmall = RoundedCornerShape(6.dp),
-        small = RoundedCornerShape(10.dp),
-        medium = RoundedCornerShape(14.dp),
-        large = RoundedCornerShape(20.dp),
+        small = RoundedCornerShape(8.dp),
+        medium = RoundedCornerShape(12.dp),
+        large = RoundedCornerShape(16.dp),
         extraLarge = RoundedCornerShape(24.dp),
     )

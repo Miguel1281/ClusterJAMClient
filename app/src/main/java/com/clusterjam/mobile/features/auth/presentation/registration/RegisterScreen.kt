@@ -1,10 +1,7 @@
 package com.clusterjam.mobile.features.auth.presentation.registration
 
-import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -54,7 +51,13 @@ fun RegisterScreen(
                 onClick = submit,
                 enabled = canSubmit,
                 loading = isLoading,
+                showArrow = true,
             )
+        },
+        accountLink = {
+            TextButton(onClick = onNavigateToLogin, enabled = !isLoading) {
+                Text(stringResource(R.string.auth_login_link))
+            }
         },
         feedback = {
             AuthFeedback(
@@ -93,13 +96,6 @@ fun RegisterScreen(
             error = if (mismatch) stringResource(R.string.auth_password_mismatch) else null,
             onDone = submit,
         )
-        TextButton(
-            onClick = onNavigateToLogin,
-            enabled = !isLoading,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        ) {
-            Text(stringResource(R.string.auth_login_link))
-        }
     }
 }
 

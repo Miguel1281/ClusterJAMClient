@@ -1,6 +1,5 @@
 package com.clusterjam.mobile.features.catalog.presentation
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -15,7 +14,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
+import com.clusterjam.mobile.core.ui.components.jamFieldColors
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
 
@@ -34,14 +35,14 @@ fun CatalogScreen() {
                 GridCells.Adaptive(if (LocalDensity.current.fontScale >= 1.5f) 240.dp else 144.dp),
             modifier = Modifier.widthIn(max = JamSpacing.ContentWidth).fillMaxSize(),
             contentPadding = PaddingValues(JamSpacing.Page),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(JamSpacing.Large),
+            verticalArrangement = Arrangement.spacedBy(JamSpacing.Large),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 ScreenHeading("Catálogo", "Elige la prenda que vas a personalizar.")
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
                     // Catalog integration is pending. Do not imply that search or filters work.
                     OutlinedTextField(
                         value = "",
@@ -55,16 +56,7 @@ fun CatalogScreen() {
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                disabledContainerColor = MaterialTheme.colorScheme.surface,
-                                disabledBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledPlaceholderColor =
-                                    MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledLeadingIconColor =
-                                    MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
+                        colors = jamFieldColors(),
                     )
                     Text(
                         "Búsqueda y filtros disponibles próximamente.",
@@ -73,7 +65,7 @@ fun CatalogScreen() {
                     )
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(JamSpacing.Small),
                     ) {
                         listOf("Todos", "Manga corta", "Manga larga", "Sudadera").forEach { category
                             ->
@@ -83,6 +75,7 @@ fun CatalogScreen() {
                                 enabled = false,
                                 label = { Text(category) },
                                 modifier = Modifier.heightIn(min = 48.dp),
+                                shape = MaterialTheme.shapes.small,
                                 colors =
                                     FilterChipDefaults.filterChipColors(
                                         disabledLabelColor =
@@ -118,16 +111,12 @@ data class ProductItem(val name: String, val price: String)
 
 @Composable
 fun ProductCard(product: ProductItem) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    JamPanel {
         Column {
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1.05f),
+                color = MaterialTheme.colorScheme.background,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.padding(JamSpacing.Small).fillMaxWidth().aspectRatio(1f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -138,7 +127,14 @@ fun ProductCard(product: ProductItem) {
                     )
                 }
             }
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                Modifier.padding(
+                    start = JamSpacing.Medium,
+                    end = JamSpacing.Medium,
+                    bottom = JamSpacing.Medium,
+                ),
+                verticalArrangement = Arrangement.spacedBy(JamSpacing.ExtraSmall),
+            ) {
                 Text(
                     product.name,
                     style = MaterialTheme.typography.titleSmall,

@@ -39,7 +39,13 @@ fun LoginScreen(
                 onClick = onLoginClick,
                 enabled = state.canSubmit,
                 loading = state.isLoading,
+                showArrow = true,
             )
+        },
+        accountLink = {
+            TextButton(onClick = onNavigateToRegister, enabled = !state.isLoading) {
+                Text(stringResource(R.string.auth_register_link))
+            }
         },
         feedback = {
             AuthFeedback(
@@ -85,13 +91,6 @@ fun LoginScreen(
             modifier = Modifier.align(Alignment.End),
         ) {
             Text(stringResource(R.string.auth_forgot_password))
-        }
-        TextButton(
-            onClick = onNavigateToRegister,
-            enabled = !state.isLoading,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        ) {
-            Text(stringResource(R.string.auth_register_link))
         }
     }
 }
