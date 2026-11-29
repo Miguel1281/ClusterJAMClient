@@ -1,7 +1,6 @@
 package com.clusterjam.mobile.features.profile.presentation
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,6 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
+import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
 import com.clusterjam.mobile.core.ui.components.StatusMessage
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
@@ -39,7 +39,7 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(JamSpacing.Page),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(JamSpacing.Page),
         ) {
             ScreenHeading("Mi perfil", "Tu cuenta, en un solo lugar.")
             ProfileContact(state, onRefreshProfileClick, enabled = !isLoading)
@@ -48,6 +48,7 @@ fun ProfileScreen(
                     onClick = onManageAddressesClick,
                     enabled = !isLoading,
                     modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.address_title))
                 }
@@ -57,6 +58,7 @@ fun ProfileScreen(
                     onClick = onEditProfileClick,
                     enabled = !isLoading,
                     modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(
                         stringResource(
@@ -70,19 +72,16 @@ fun ProfileScreen(
                     )
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
                 Text(
                     "Cuenta",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
+                JamPanel {
                     Column(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        Modifier.padding(JamSpacing.Large),
+                        verticalArrangement = Arrangement.spacedBy(JamSpacing.Small),
                     ) {
                         Text("Correo de acceso", style = MaterialTheme.typography.labelLarge)
                         Text(
@@ -97,16 +96,13 @@ fun ProfileScreen(
                     }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
                 Text(
                     "Seguridad",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
+                JamPanel {
                     Column {
                         ProfileAction(
                             "Cambiar contraseña",
@@ -116,7 +112,7 @@ fun ProfileScreen(
                         )
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier.padding(horizontal = JamSpacing.Large),
                         )
                         ProfileAction(
                             if (isLoading) "Procesando…" else "Cerrar sesión",
@@ -140,7 +136,8 @@ private fun ProfileContact(state: ProfileUiState, onRefresh: () -> Unit, enabled
     Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Medium)) {
         Text(
             stringResource(R.string.profile_contact_title),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         when (state.status) {
             ProfileLoadStatus.IDLE,
@@ -170,10 +167,7 @@ private fun ProfileContact(state: ProfileUiState, onRefresh: () -> Unit, enabled
                         ),
                         if (completed) FeedbackTone.Success else FeedbackTone.Info,
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
+                    JamPanel {
                         Column(
                             Modifier.fillMaxWidth().padding(JamSpacing.Large),
                             verticalArrangement = Arrangement.spacedBy(JamSpacing.Large),
@@ -230,15 +224,15 @@ private fun ProfileAction(
 ) {
     Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surface) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(16.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(JamSpacing.Large),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(JamSpacing.Medium),
         ) {
             Icon(
                 painterResource(icon),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(JamSpacing.Icon),
             )
             Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Icon(

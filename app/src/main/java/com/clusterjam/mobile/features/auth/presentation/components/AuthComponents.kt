@@ -36,55 +36,67 @@ fun AuthForm(
     action: @Composable () -> Unit,
     feedback: @Composable ColumnScope.() -> Unit = {},
     feedbackKey: Any? = null,
+    accountLink: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-        val feedbackHeight = maxHeight * 0.32f
-        val feedbackScroll = rememberScrollState()
-        LaunchedEffect(feedbackKey) { feedbackScroll.scrollTo(0) }
-        Scaffold(
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Column(
-                            Modifier.widthIn(max = JamSpacing.FormWidth)
-                                .fillMaxWidth()
-                                .padding(horizontal = JamSpacing.Page)
-                                .padding(top = 8.dp, bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            // Long messages remain readable at large font sizes, above the action.
-                            Column(
-                                Modifier.fillMaxWidth()
-                                    .heightIn(max = feedbackHeight)
-                                    .verticalScroll(feedbackScroll),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                content = feedback,
-                            )
-                            action()
+    Surface(color = MaterialTheme.colorScheme.background) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().imePadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val feedbackHeight = maxHeight * 0.32f
+            val feedbackScroll = rememberScrollState()
+            // On short viewports the account link scrolls with the fields to leave room for the
+            // IME.
+            val linkBelowAction = accountLink != null && maxHeight >= 500.dp
+            LaunchedEffect(feedbackKey) { feedbackScroll.scrollTo(0) }
+            Column(Modifier.widthIn(max = JamSpacing.FormWidth).fillMaxWidth()) {
+                Column(
+                    Modifier.weight(1f, fill = accountLink == null)
+                        .verticalScroll(rememberScrollState())
+                        .fillMaxWidth()
+                        .padding(horizontal = JamSpacing.Page)
+                        .padding(top = JamSpacing.Page, bottom = JamSpacing.Small),
+                    verticalArrangement = Arrangement.spacedBy(JamSpacing.Medium),
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(bottom = JamSpacing.Small),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(JamSpacing.Page),
+                    ) {
+                        BrandHeader()
+                        ScreenHeading(title, subtitle, centered = true)
+                    }
+                    content()
+                    if (!linkBelowAction && accountLink != null) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            accountLink()
                         }
                     }
                 }
-            },
-        ) { padding ->
-            Box(
-                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-                contentAlignment = Alignment.TopCenter,
-            ) {
                 Column(
-                    Modifier.widthIn(max = JamSpacing.FormWidth)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(JamSpacing.Page),
-                    verticalArrangement = Arrangement.spacedBy(JamSpacing.Medium),
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = JamSpacing.Page)
+                        .padding(top = JamSpacing.ExtraSmall, bottom = JamSpacing.Large),
                 ) {
-                    BrandHeader()
-                    Spacer(Modifier.height(8.dp))
-                    ScreenHeading(title, subtitle)
-                    Spacer(Modifier.height(4.dp))
-                    content()
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .heightIn(max = feedbackHeight)
+                            .verticalScroll(feedbackScroll),
+                        verticalArrangement = Arrangement.spacedBy(JamSpacing.Small),
+                        content = feedback,
+                    )
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = JamSpacing.Small),
+                        verticalArrangement = Arrangement.spacedBy(JamSpacing.Medium),
+                    ) {
+                        action()
+                    }
+                    if (linkBelowAction) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            accountLink()
+                        }
+                    }
                 }
             }
         }
@@ -107,11 +119,31 @@ fun AuthField(
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val bringIntoView = remember { BringIntoViewRequester() }
+    val fieldIcon =
+        when {
+            password -> R.drawable.ic_lock
+            keyboardType == KeyboardType.Email -> R.drawable.ic_mail
+            else -> null
+        }
     LaunchedEffect(error) { if (error != null) bringIntoView.bringIntoView() }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
+        leadingIcon =
+            fieldIcon?.let { icon ->
+                {
+                    Icon(
+                        painterResource(icon),
+                        contentDescription = null,
+                        modifier = Modifier.size(JamSpacing.Icon),
+                    )
+                }
+            },
+        placeholder =
+            if (keyboardType == KeyboardType.Email) {
+                { Text(stringResource(R.string.auth_email_example)) }
+            } else null,
         enabled = enabled,
         singleLine = true,
         isError = error != null,
@@ -134,6 +166,7 @@ fun AuthField(
                                     if (visible) R.string.auth_hide_password
                                     else R.string.auth_show_password,
                                 ),
+                            modifier = Modifier.size(JamSpacing.Icon),
                         )
                     }
                 }
@@ -155,13 +188,7 @@ fun AuthField(
                 },
             ),
         shape = MaterialTheme.shapes.medium,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                disabledContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-            ),
+        colors = jamFieldColors(),
         modifier = Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView),
     )
 }

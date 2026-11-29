@@ -5,6 +5,7 @@
     <string name="auth_login_title">Iniciar sesión</string>
     <string name="auth_login_subtitle">Tu próxima creación empieza aquí.</string>
     <string name="auth_email_label">Correo de acceso</string>
+    <string name="auth_email_example">cliente@ejemplo.com</string>
     <string name="auth_password_label">Contraseña</string>
     <string name="auth_confirm_password_label">Confirmar contraseña</string>
     <string name="auth_forgot_password">Olvidé mi contraseña</string>

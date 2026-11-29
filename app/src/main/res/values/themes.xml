@@ -2,9 +2,9 @@
 <resources>
 
     <style name="Base.Theme.ClusterJAMClient" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F7F8FC</item>
+        <item name="android:windowBackground">@color/jam_canvas</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:colorAccent">#344C74</item>
+        <item name="android:colorAccent">@color/jam_ink</item>
     </style>
     <style name="Theme.ClusterJAMClient" parent="Base.Theme.ClusterJAMClient" />
 </resources>

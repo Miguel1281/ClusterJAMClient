@@ -124,7 +124,7 @@ private fun AddressCard(
     onDefault: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    JamPanel {
         Column(
             Modifier.padding(JamSpacing.Large),
             verticalArrangement = Arrangement.spacedBy(JamSpacing.Small),
