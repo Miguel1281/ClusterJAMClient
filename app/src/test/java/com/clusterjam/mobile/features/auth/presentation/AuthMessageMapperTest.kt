@@ -15,8 +15,8 @@ class AuthMessageMapperTest {
             mapOf(
                 "INVALID_CREDENTIALS" to R.string.auth_error_credentials,
                 "CLIENT_APP_ACCESS_DENIED" to R.string.auth_error_client_access_denied,
-                "INVALID_APP_ROLE" to R.string.auth_error_identity_role,
-                "INVALID_IDENTITY_ROLE" to R.string.auth_error_identity_role,
+                "INVALID_APP_ROLE" to R.string.auth_error_client_access_denied,
+                "INVALID_IDENTITY_ROLE" to R.string.auth_error_client_access_denied,
                 "IDENTITY_MISMATCH" to R.string.auth_error_identity_mismatch,
                 "EMAIL_NOT_CONFIRMED" to R.string.auth_error_email_not_confirmed,
                 "INVALID_EMAIL_CONFIRMATION_CODE" to R.string.auth_error_confirmation_code,

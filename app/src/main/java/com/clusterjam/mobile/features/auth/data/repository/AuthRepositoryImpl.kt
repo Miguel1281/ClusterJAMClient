@@ -3,7 +3,6 @@ package com.clusterjam.mobile.features.auth.data.repository
 import com.clusterjam.mobile.BuildConfig
 import com.clusterjam.mobile.core.network.SessionAccess
 import com.clusterjam.mobile.core.network.isProtectedApiRequest
-import com.clusterjam.mobile.core.network.isProtectedProfileRequest
 import com.clusterjam.mobile.core.network.parseRetryAfterMillis
 import com.clusterjam.mobile.features.auth.data.local.SecureStorage
 import com.clusterjam.mobile.features.auth.data.mapper.mapAuthError
@@ -14,6 +13,7 @@ import com.clusterjam.mobile.features.auth.data.mapper.toVerifiedIdentity
 import com.clusterjam.mobile.features.auth.data.remote.AuthApiService
 import com.clusterjam.mobile.features.auth.data.remote.dto.ConfirmEmailRequestDto
 import com.clusterjam.mobile.features.auth.data.remote.dto.EmailConfirmationRequestDto
+import com.clusterjam.mobile.features.auth.data.remote.dto.IdentityResponseDto
 import com.clusterjam.mobile.features.auth.data.remote.dto.LoginRequestDto
 import com.clusterjam.mobile.features.auth.data.remote.dto.PasswordRecoveryRequestDto
 import com.clusterjam.mobile.features.auth.data.remote.dto.RecoverPasswordRequestDto
@@ -50,8 +50,7 @@ class AuthRepositoryImpl(
     private val apiService: AuthApiService,
     private val secureStorage: SecureStorage,
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
-    private val apiBaseUrl: String = BuildConfig.AUTH_BASE_URL,
-    private val profileBaseUrl: String? = null,
+    private val apiBaseUrl: String = BuildConfig.API_BASE_URL,
 ) : AuthRepository, SessionAccess {
     private val sessionMutex = Mutex()
     private val sessionFence = Any()
@@ -279,23 +278,7 @@ class AuthRepositoryImpl(
             cooldownFailure(identityRetryAt, identityFailure)?.let { throw it }
             val response = authorizedLocked(expected) { apiService.currentIdentity(it) }
             val session = requireSession(expected)
-            if (response.toIdentity().userId != session.identity.userId) {
-                throw AuthFailure("IDENTITY_MISMATCH")
-            }
-            val current = response.toVerifiedIdentity()
-            if (current.appRole == AppRole.ADMINISTRATOR) {
-                val failure = AuthFailure("CLIENT_APP_ACCESS_DENIED")
-                denyAccessLocked(failure, expected)
-                try {
-                    // Use only the exact Android session, with no renewal or global logout.
-                    apiService.logout("Bearer ${session.accessToken}").requireSuccess()
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    // Denial and local token removal remain final if remote logout fails.
-                }
-                throw failure
-            }
+            val current = verifyCustomerIdentityLocked(response, session, expected)
             saveSessionLocked(
                 session.copy(identity = AuthIdentity(current.userId, current.email)),
                 expected,
@@ -318,17 +301,104 @@ class AuthRepositoryImpl(
                 ) {
                     denyAccessLocked(failure, expected)
                 } else {
-                    synchronized(sessionFence) {
-                        ensureCurrent(expected)
-                        identityFailure = failure
-                        identityRetryAt = retryDeadline(failure)
-                        publish(expected, SessionState.RecoverableError(failure))
-                    }
+                    rememberIdentityFailure(failure, expected)
                 }
             }
             throw failure
         }
     }
+
+    private suspend fun verifyCustomerIdentityLocked(
+        response: IdentityResponseDto,
+        session: AuthSession,
+        expected: Long,
+    ): VerifiedIdentity {
+        val basic = response.toIdentity()
+        if (basic.userId != session.identity.userId) {
+            val failure = AuthFailure("IDENTITY_MISMATCH")
+            denyAndRevokeLocked(failure, session.accessToken, expected)
+            throw failure
+        }
+        val current =
+            try {
+                response.toVerifiedIdentity()
+            } catch (failure: AuthFailure) {
+                if (failure.code == "INVALID_IDENTITY_ROLE") {
+                    denyAndRevokeLocked(failure, session.accessToken, expected)
+                }
+                throw failure
+            }
+        if (current.appRole != AppRole.CLIENT) {
+            val failure = AuthFailure("CLIENT_APP_ACCESS_DENIED")
+            denyAndRevokeLocked(failure, session.accessToken, expected)
+            throw failure
+        }
+        return current
+    }
+
+    private suspend fun verifyCustomerRoleAfterRenewalLocked(
+        session: AuthSession,
+        expected: Long,
+    ): AuthSession {
+        ensureCurrent(expected)
+        val response =
+            try {
+                apiService.currentIdentity("Bearer ${session.accessToken}").also {
+                    ensureCurrent(expected)
+                }
+            } catch (error: HttpException) {
+                if (error.code() == 401) {
+                    endSessionLocked(expected)
+                    throw SessionEnded()
+                }
+                val failure = failure(error)
+                if (failure.status == 403 || failure.code == "INVALID_APP_ROLE") {
+                    denyAccessLocked(failure, expected)
+                    throw failure
+                }
+                throw rememberIdentityFailure(failure, expected)
+            } catch (error: java.io.IOException) {
+                throw rememberIdentityFailure(failure(error), expected)
+            }
+        val current = verifyCustomerIdentityLocked(response, session, expected)
+        val updated =
+            if (current.email != session.identity.email) {
+                session.copy(identity = AuthIdentity(current.userId, current.email)).also {
+                    saveSessionLocked(it, expected)
+                }
+            } else {
+                session
+            }
+        identityFailure = null
+        identityRetryAt = 0
+        publish(expected, SessionState.Authenticated(current))
+        return updated
+    }
+
+    private suspend fun denyAndRevokeLocked(
+        failure: AuthFailure,
+        accessToken: String,
+        expected: Long,
+    ) {
+        denyAccessLocked(failure, expected)
+        try {
+            // Use only the exact Android session, with no renewal or global logout.
+            apiService.logout("Bearer $accessToken").requireSuccess()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Denial and local token removal remain final if remote logout fails.
+        }
+    }
+
+    private fun rememberIdentityFailure(failure: AuthFailure, expected: Long): AuthFailure =
+        synchronized(sessionFence) {
+            ensureCurrent(expected)
+            identityFailure = failure
+            identityRetryAt = retryDeadline(failure)
+            publish(expected, SessionState.RecoverableError(failure))
+            failure
+        }
 
     private fun denyAccessLocked(failure: AuthFailure, expected: Long) =
         synchronized(sessionFence) {
@@ -440,7 +510,10 @@ class AuthRepositoryImpl(
                 }
                 var session = requireSession(expected)
                 val renewed = session.needsRenewal(nowMillis())
-                if (renewed) session = renewLocked(session, expected)
+                if (renewed) {
+                    session = renewLocked(session, expected)
+                    session = verifyCustomerRoleAfterRenewalLocked(session, expected)
+                }
                 SessionSnapshot(session, renewed)
             }
             var mayReplay = false
@@ -449,15 +522,14 @@ class AuthRepositoryImpl(
                 val call = request(authorization)
                 val http = call.request()
                 require(
-                    (isProtectedApiRequest(http, apiBaseUrl) ||
-                        profileBaseUrl?.let { isProtectedProfileRequest(http, it) } == true) &&
+                    isProtectedApiRequest(http, apiBaseUrl) &&
                         http.header("Authorization") == authorization,
                 ) {
                     "SessionAccess requires a protected operation of the configured API."
                 }
                 mayReplay =
-                    http.method() in setOf("GET", "HEAD") ||
-                        (http.method() == "DELETE" && http.header("If-Match") == null)
+                    http.method in setOf("GET", "HEAD") ||
+                        (http.method == "DELETE" && http.header("If-Match") == null)
                 ensureCurrent(expected)
                 val response = call.execute()
                 if (generation.get() != expected) {
@@ -480,7 +552,11 @@ class AuthRepositoryImpl(
                             endSessionLocked(expected)
                             throw SessionEnded()
                         }
-                        else -> SessionSnapshot(renewLocked(current, expected), true)
+                        else -> {
+                            val renewed = renewLocked(current, expected)
+                            val verified = verifyCustomerRoleAfterRenewalLocked(renewed, expected)
+                            SessionSnapshot(verified, true)
+                        }
                     }
                 }
                 try {

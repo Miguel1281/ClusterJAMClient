@@ -8,8 +8,7 @@ plugins {
 
 val distributeApk =
     providers.gradleProperty("distributeApk").map(String::toBooleanStrict).orElse(false).get()
-val configuredAuthBaseUrl = providers.gradleProperty("authBaseUrl")
-val configuredProfileBaseUrl = providers.gradleProperty("profileBaseUrl")
+val configuredApiBaseUrl = providers.gradleProperty("apiBaseUrl")
 val apkVersionCode =
     providers
         .gradleProperty("apkVersionCode")
@@ -21,8 +20,8 @@ val apkVersionCode =
         .get()
 
 if (distributeApk) {
-    require(configuredAuthBaseUrl.isPresent) {
-        "Distributed APKs require an explicit authBaseUrl reachable from physical devices."
+    require(configuredApiBaseUrl.isPresent) {
+        "Distributed APKs require an explicit apiBaseUrl reachable from physical devices."
     }
     require(providers.gradleProperty("apkVersionCode").isPresent && apkVersionCode > 1) {
         "Distributed APKs require an explicit incremental apkVersionCode greater than 1."
@@ -57,15 +56,10 @@ fun serviceBaseUrl(value: String, propertyName: String): String {
     return uri.toASCIIString().let { if (it.endsWith("/")) it else "$it/" }
 }
 
-val authBaseUrl =
+val apiBaseUrl =
     serviceBaseUrl(
-        configuredAuthBaseUrl.orElse("http://10.0.2.2:8080/").get(),
-        "authBaseUrl",
-    )
-val profileBaseUrl =
-    serviceBaseUrl(
-        configuredProfileBaseUrl.orElse(authBaseUrl).get(),
-        "profileBaseUrl",
+        configuredApiBaseUrl.orElse("http://10.0.2.2:8000/").get(),
+        "apiBaseUrl",
     )
 
 android {
@@ -80,8 +74,7 @@ android {
         targetSdk = 37
         versionCode = apkVersionCode
         versionName = if (distributeApk) "1.0-test.$apkVersionCode" else "1.0"
-        buildConfigField("String", "AUTH_BASE_URL", "\"$authBaseUrl\"")
-        buildConfigField("String", "PROFILE_BASE_URL", "\"$profileBaseUrl\"")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -127,29 +120,15 @@ androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         requireNotNull(variant.buildConfigFields)
             .put(
-                "AUTH_BASE_URL",
-                configuredAuthBaseUrl.orElse("").map { explicit ->
+                "API_BASE_URL",
+                configuredApiBaseUrl.orElse("").map { explicit ->
                     require(explicit.isNotBlank() && URI(explicit.trim()).scheme == "https") {
-                        "Release requires an explicit HTTPS authBaseUrl."
+                        "Release requires an explicit HTTPS apiBaseUrl."
                     }
                     BuildConfigField(
                         "String",
-                        "\"$authBaseUrl\"",
-                        "Explicit HTTPS backend for release",
-                    )
-                },
-            )
-        requireNotNull(variant.buildConfigFields)
-            .put(
-                "PROFILE_BASE_URL",
-                configuredProfileBaseUrl.orElse(configuredAuthBaseUrl).orElse("").map { explicit ->
-                    require(explicit.isNotBlank() && URI(explicit.trim()).scheme == "https") {
-                        "Release requires an explicit HTTPS profileBaseUrl or authBaseUrl."
-                    }
-                    BuildConfigField(
-                        "String",
-                        "\"$profileBaseUrl\"",
-                        "Explicit HTTPS Profile backend or shared gateway",
+                        "\"$apiBaseUrl\"",
+                        "Explicit HTTPS gateway URL for release",
                     )
                 },
             )
@@ -177,6 +156,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
+    implementation(libs.okhttp)
+    implementation(libs.coil.compose)
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)

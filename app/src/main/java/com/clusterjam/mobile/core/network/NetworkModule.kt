@@ -2,6 +2,7 @@ package com.clusterjam.mobile.core.network
 
 import android.util.Log
 import com.clusterjam.mobile.BuildConfig
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import okhttp3.Call
 import okhttp3.Interceptor
@@ -14,16 +15,84 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 class NetworkModule {
     val retrofit: Retrofit by lazy {
-        createRetrofit(BuildConfig.AUTH_BASE_URL, logRequests = BuildConfig.DEBUG)
+        createRetrofit(
+            BuildConfig.API_BASE_URL,
+            logRequests = BuildConfig.DEBUG,
+            protectedRequest = { isProtectedAuthRequest(it, BuildConfig.API_BASE_URL) },
+        )
     }
 
     val profileRetrofit: Retrofit by lazy {
         createRetrofit(
-            BuildConfig.PROFILE_BASE_URL,
+            BuildConfig.API_BASE_URL,
             logRequests = BuildConfig.DEBUG,
-            protectedRequest = { isProtectedProfileRequest(it, BuildConfig.PROFILE_BASE_URL) },
+            protectedRequest = { isProtectedProfileRequest(it, BuildConfig.API_BASE_URL) },
         )
     }
+
+    val catalogRetrofit: Retrofit by lazy {
+        createRetrofit(
+            BuildConfig.API_BASE_URL,
+            logRequests = BuildConfig.DEBUG,
+            protectedRequest = { isProtectedCatalogRequest(it, BuildConfig.API_BASE_URL) },
+        )
+    }
+
+    val imageOkHttpClient: OkHttpClient by lazy {
+        createImageOkHttpClient(requireHttps = true, logRequests = BuildConfig.DEBUG)
+    }
+}
+
+internal fun createImageOkHttpClient(
+    requireHttps: Boolean = true,
+    logRequests: Boolean = false,
+): OkHttpClient {
+    fun validateImageRequest(request: Request) {
+        if (request.header("Authorization") != null || request.header("Cookie") != null) {
+            throw IOException("External image requests must not carry credentials.")
+        }
+        if (request.method !in setOf("GET", "HEAD")) {
+            throw IOException("External image requests must be read-only.")
+        }
+        if (requireHttps && request.url.scheme != "https") {
+            throw IOException("External image requests require HTTPS.")
+        }
+    }
+
+    val builder =
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(true)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                validateImageRequest(request)
+                chain.proceed(request)
+            }
+            .addNetworkInterceptor { chain ->
+                val request = chain.request()
+                validateImageRequest(request)
+                chain.proceed(request)
+            }
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(30, TimeUnit.SECONDS)
+
+    if (logRequests) {
+        builder.addInterceptor(
+            Interceptor { chain ->
+                val request = chain.request()
+                val target = "${request.url.host}${request.url.encodedPath}"
+                Log.d("NetworkModule", "--> IMG ${request.method} $target")
+                val response = chain.proceed(request)
+                Log.d("NetworkModule", "<-- IMG $target: HTTP ${response.code}")
+                response
+            },
+        )
+    }
+
+    return builder.build()
 }
 
 internal fun createRetrofit(
@@ -38,7 +107,7 @@ internal fun createRetrofit(
                 // Recheck each network exchange, including redirects within the same host.
                 val request = chain.request()
                 if (request.header("Authorization") != null && !protectedRequest(request)) {
-                    throw java.io.IOException(
+                    throw IOException(
                         "Authorization is restricted to the configured protected API.",
                     )
                 }
@@ -47,17 +116,17 @@ internal fun createRetrofit(
             .addInterceptor { chain ->
                 val original = chain.request()
                 if (original.header("Authorization") != null && !protectedRequest(original)) {
-                    throw java.io.IOException(
+                    throw IOException(
                         "Authorization is restricted to protected operations of the configured API.",
                     )
                 }
-                val body = original.body()
+                val body = original.body
                 val request =
-                    if (original.method() in setOf("POST", "PATCH") && body != null) {
+                    if (original.method in setOf("POST", "PATCH") && body != null) {
                         original
                             .newBuilder()
                             .method(
-                                original.method(),
+                                original.method,
                                 object : RequestBody() {
                                     override fun contentType() = body.contentType()
 
@@ -81,10 +150,10 @@ internal fun createRetrofit(
         clientBuilder.addInterceptor(
             Interceptor { chain ->
                 val request = chain.request()
-                val path = request.url().encodedPath()
-                Log.d("NetworkModule", "--> ${request.method()} $path")
+                val path = request.url.encodedPath
+                Log.d("NetworkModule", "--> ${request.method} $path")
                 val response = chain.proceed(request)
-                Log.d("NetworkModule", "<-- $path: HTTP ${response.code()}")
+                Log.d("NetworkModule", "<-- $path: HTTP ${response.code}")
                 response
             },
         )
@@ -95,7 +164,7 @@ internal fun createRetrofit(
     // newBuilder shares the pool, dispatcher, interceptors and timeouts with the mutation client.
     val readClient = mutationClient.newBuilder().retryOnConnectionFailure(true).build()
     val callFactory = Call.Factory { request ->
-        val client = if (request.method() in setOf("GET", "HEAD")) readClient else mutationClient
+        val client = if (request.method in setOf("GET", "HEAD")) readClient else mutationClient
         client.newCall(request)
     }
 
