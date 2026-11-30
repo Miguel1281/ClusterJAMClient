@@ -214,4 +214,21 @@
     <string name="catalog_error_invalid_max_price">Ingresa un precio máximo válido (hasta dos decimales).</string>
     <string name="catalog_error_price_range_inverted">El precio mínimo no puede ser mayor al máximo.</string>
     <string name="catalog_error_cursor_reset">El listado cambió. Actualiza para volver al inicio.</string>
+    <string name="catalog_detail_back">Volver al catálogo</string>
+    <string name="catalog_detail_loading">Cargando prenda…</string>
+    <string name="catalog_detail_photo_front">Frente</string>
+    <string name="catalog_detail_photo_back">Espalda</string>
+    <string name="catalog_detail_color">Color</string>
+    <string name="catalog_detail_color_fallback">Color #%1$d</string>
+    <string name="catalog_detail_size">Talla</string>
+    <string name="catalog_detail_size_fallback">Talla #%1$d</string>
+    <string name="catalog_detail_description">Descripción</string>
+    <string name="catalog_detail_sku">SKU: %1$s</string>
+    <string name="catalog_detail_available_count">Disponible (%1$d en existencia)</string>
+    <string name="catalog_detail_out_of_stock">Agotado</string>
+    <string name="catalog_detail_select_combination">Selecciona color y talla</string>
+    <string name="catalog_detail_load_more_variants">Cargar más opciones</string>
+    <string name="catalog_detail_loading_more_variants">Cargando más opciones…</string>
+    <string name="catalog_detail_not_found_title">Prenda no disponible</string>
+    <string name="catalog_detail_not_found_body">Esta prenda ya no está publicada o no se encuentra en el catálogo.</string>
 </resources>

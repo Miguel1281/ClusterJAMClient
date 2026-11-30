@@ -11,6 +11,7 @@ import com.clusterjam.mobile.features.auth.presentation.login.LoginViewModel
 import com.clusterjam.mobile.features.auth.presentation.recovery.PasswordRecoveryViewModel
 import com.clusterjam.mobile.features.auth.presentation.registration.RegistrationViewModel
 import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepository
+import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailViewModel
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewModel
 import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepository
 import com.clusterjam.mobile.features.profile.presentation.ProfileFormViewModel
@@ -68,6 +69,11 @@ class ViewModelFactories(
                         requireNotNull(catalogRepository),
                         repository,
                         onClearImageCache,
+                    )
+                ProductDetailViewModel::class.java ->
+                    ProductDetailViewModel(
+                        requireNotNull(catalogRepository),
+                        repository,
                     )
                 ProfileViewModel::class.java ->
                     ProfileViewModel(requireNotNull(profileRepository), repository)
