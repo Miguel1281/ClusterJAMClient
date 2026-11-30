@@ -33,6 +33,8 @@ import com.clusterjam.mobile.features.auth.presentation.registration.RegisterScr
 import com.clusterjam.mobile.features.auth.presentation.registration.RegistrationStep
 import com.clusterjam.mobile.features.auth.presentation.registration.RegistrationViewModel
 import com.clusterjam.mobile.features.catalog.presentation.CatalogScreen
+import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListUiState
+import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewModel
 import com.clusterjam.mobile.features.profile.domain.model.OnboardingStatus
 import com.clusterjam.mobile.features.profile.presentation.ProfileFormMode
 import com.clusterjam.mobile.features.profile.presentation.ProfileFormScreen
@@ -62,12 +64,19 @@ fun AppNavHost(
     val recoveryState by recoveryViewModel.uiState.collectAsStateWithLifecycle()
     val loginState by loginViewModel.uiState.collectAsStateWithLifecycle()
     val registrationState by registrationViewModel.uiState.collectAsStateWithLifecycle()
-    val factory =
+    val container =
         if (identity != null) {
-            val container =
-                (LocalContext.current.applicationContext as ClusterJamApplication).container
+            (LocalContext.current.applicationContext as ClusterJamApplication).container
+        } else null
+    val factory =
+        if (container != null) {
             remember(container) {
-                ViewModelFactories(container.authRepository, container.profileRepository)
+                ViewModelFactories(
+                    repository = container.authRepository,
+                    profileRepository = container.profileRepository,
+                    catalogRepository = container.catalogRepository,
+                    onClearImageCache = { container.imageLoader.memoryCache?.clear() },
+                )
             }
         } else null
     // Like Auth's form ViewModels, these survive Activity/navigation-graph recreation.
@@ -77,12 +86,16 @@ fun AppNavHost(
         if (factory != null) viewModel(factory = factory) else null
     val addressViewModel: AddressViewModel? =
         if (factory != null) viewModel(factory = factory) else null
+    val catalogListViewModel: CatalogListViewModel? =
+        if (factory != null) viewModel(factory = factory) else null
     val addressState =
         addressViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: AddressUiState()
     val profileState =
         profileViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: ProfileUiState()
     val formState =
         formViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: ProfileFormUiState()
+    val catalogState =
+        catalogListViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: CatalogListUiState()
     LaunchedEffect(formState.snapshot?.revision, formState.isBusy, formState.needsReload) {
         if (!formState.isBusy && !formState.needsReload) {
             formState.snapshot?.let { profileViewModel?.acceptServerProfile(it) }
@@ -103,6 +116,13 @@ fun AppNavHost(
             backStackEntry?.destination?.route in setOf(Routes.ADDRESSES, Routes.ADDRESS_FORM)
     ) {
         ProfileLifecycle(addressViewModel::onVisible, addressViewModel::onHidden)
+    }
+    if (
+        catalogListViewModel != null &&
+            completed &&
+            backStackEntry?.destination?.route == Routes.CATALOG
+    ) {
+        ProfileLifecycle(catalogListViewModel::onVisible, catalogListViewModel::onHidden)
     }
     val startDestination = remember {
         when {
@@ -360,14 +380,28 @@ fun AppNavHost(
                     )
                 }
                 composable(Routes.CATALOG) {
-                    if (completed) CatalogScreen()
-                    else
+                    if (completed && catalogListViewModel != null) {
+                        CatalogScreen(
+                            state = catalogState,
+                            imageLoader = container?.imageLoader,
+                            onResolvePhotoLinks = catalogListViewModel::resolvePhotoLinks,
+                            onSearchQueryChange = catalogListViewModel::onSearchQueryChange,
+                            onSearchSubmit = catalogListViewModel::submitSearch,
+                            onClearSearch = catalogListViewModel::clearSearch,
+                            onTypeSelected = catalogListViewModel::selectType,
+                            onApplyAdvancedFilters = catalogListViewModel::applyAdvancedFilters,
+                            onClearAllFilters = catalogListViewModel::clearAllFilters,
+                            onRefresh = catalogListViewModel::refresh,
+                            onLoadMore = catalogListViewModel::loadNextPage,
+                        )
+                    } else {
                         ProfileGateScreen(
                             profileState,
                             { profileViewModel?.refresh() },
                             onLogout,
                             onRefreshIdentity,
                         )
+                    }
                 }
                 composable(Routes.PROFILE) {
                     if (!profileReady)
