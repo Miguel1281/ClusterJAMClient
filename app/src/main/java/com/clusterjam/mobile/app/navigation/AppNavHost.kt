@@ -16,10 +16,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.clusterjam.mobile.ClusterJamApplication
 import com.clusterjam.mobile.app.di.ViewModelFactories
 import com.clusterjam.mobile.features.auth.domain.model.VerifiedIdentity
@@ -33,6 +35,8 @@ import com.clusterjam.mobile.features.auth.presentation.registration.RegisterScr
 import com.clusterjam.mobile.features.auth.presentation.registration.RegistrationStep
 import com.clusterjam.mobile.features.auth.presentation.registration.RegistrationViewModel
 import com.clusterjam.mobile.features.catalog.presentation.CatalogScreen
+import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailScreen
+import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailViewModel
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListUiState
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewModel
 import com.clusterjam.mobile.features.profile.domain.model.OnboardingStatus
@@ -189,7 +193,7 @@ fun AppNavHost(
                     !addressState.isWriting
             ) {
                 showRoot(Routes.ADDRESSES)
-            } else if (route == Routes.CATALOG && !completed) {
+            } else if ((route == Routes.CATALOG || route == Routes.CATALOG_DETAIL) && !completed) {
                 formViewModel?.begin(ProfileFormMode.ONBOARDING)
                 showRoot(Routes.ONBOARDING)
             } else if (
@@ -393,6 +397,44 @@ fun AppNavHost(
                             onClearAllFilters = catalogListViewModel::clearAllFilters,
                             onRefresh = catalogListViewModel::refresh,
                             onLoadMore = catalogListViewModel::loadNextPage,
+                            onProductClick = { productId ->
+                                navController.navigate(Routes.catalogDetail(productId)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                        )
+                    } else {
+                        ProfileGateScreen(
+                            profileState,
+                            { profileViewModel?.refresh() },
+                            onLogout,
+                            onRefreshIdentity,
+                        )
+                    }
+                }
+                composable(
+                    route = Routes.CATALOG_DETAIL,
+                    arguments = listOf(navArgument("productId") { type = NavType.StringType }),
+                ) { entry ->
+                    val productId = entry.arguments?.getString("productId").orEmpty()
+                    if (completed && factory != null) {
+                        val detailViewModel: ProductDetailViewModel = viewModel(factory = factory)
+                        val detailState by detailViewModel.uiState.collectAsStateWithLifecycle()
+                        LaunchedEffect(productId) {
+                            if (productId.isNotBlank()) detailViewModel.load(productId)
+                        }
+                        ProductDetailScreen(
+                            state = detailState,
+                            imageLoader = container?.imageLoader,
+                            onResolvePhotoLinks = detailViewModel::resolvePhotoLinks,
+                            onSelectColor = detailViewModel::selectColor,
+                            onSelectSize = detailViewModel::selectSize,
+                            onSelectSide = detailViewModel::selectSide,
+                            onLoadMoreVariants = detailViewModel::loadMoreVariants,
+                            onRetry = detailViewModel::retry,
+                            onBack = {
+                                if (!navController.popBackStack()) showRoot(Routes.CATALOG)
+                            },
                         )
                     } else {
                         ProfileGateScreen(
