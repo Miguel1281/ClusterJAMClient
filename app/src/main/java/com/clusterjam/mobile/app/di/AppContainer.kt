@@ -12,6 +12,9 @@ import com.clusterjam.mobile.features.auth.data.local.SecureStorageImpl
 import com.clusterjam.mobile.features.auth.data.remote.AuthApiService
 import com.clusterjam.mobile.features.auth.data.repository.AuthRepositoryImpl
 import com.clusterjam.mobile.features.auth.domain.repository.AuthRepository
+import com.clusterjam.mobile.features.catalog.data.remote.CatalogApiService
+import com.clusterjam.mobile.features.catalog.data.repository.CatalogRepositoryImpl
+import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepository
 import com.clusterjam.mobile.features.profile.data.remote.ProfileApiService
 import com.clusterjam.mobile.features.profile.data.repository.ProfileRepositoryImpl
 import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepository
@@ -44,6 +47,14 @@ class AppContainer(context: Context) {
 
     val profileRepository: ProfileRepository by lazy {
         ProfileRepositoryImpl(profileApiService, sessionAccess)
+    }
+
+    private val catalogApiService: CatalogApiService by lazy {
+        networkModule.catalogRetrofit.create(CatalogApiService::class.java)
+    }
+
+    val catalogRepository: CatalogRepository by lazy {
+        CatalogRepositoryImpl(catalogApiService, sessionAccess)
     }
 
     val healthApiService: HealthApiService by lazy {
