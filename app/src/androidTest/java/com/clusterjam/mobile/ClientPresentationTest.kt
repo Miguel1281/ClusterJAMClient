@@ -25,7 +25,12 @@ import com.clusterjam.mobile.features.auth.presentation.AuthMessage
 import com.clusterjam.mobile.features.auth.presentation.login.*
 import com.clusterjam.mobile.features.auth.presentation.recovery.*
 import com.clusterjam.mobile.features.auth.presentation.registration.*
+import com.clusterjam.mobile.features.catalog.domain.model.CatalogReferences
+import com.clusterjam.mobile.features.catalog.domain.model.GarmentType
+import com.clusterjam.mobile.features.catalog.domain.model.ProductCard
 import com.clusterjam.mobile.features.catalog.presentation.CatalogScreen
+import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListStatus
+import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListUiState
 import com.clusterjam.mobile.features.profile.presentation.ProfileScreen
 import java.io.File
 import org.junit.Assert.*
@@ -297,14 +302,39 @@ class ClientPresentationTest {
     }
 
     @Test
-    fun catalogMakesUnavailableSearchExplicit() {
+    fun catalogEnablesSearchFiltersAndRendersProducts() {
         viewport {
             MainScaffold(Routes.CATALOG, {}, {}) { padding ->
-                Box(Modifier.padding(padding)) { CatalogScreen() }
+                Box(Modifier.padding(padding)) {
+                    CatalogScreen(
+                        state =
+                            CatalogListUiState(
+                                status = CatalogListStatus.CONTENT,
+                                references =
+                                    CatalogReferences(
+                                        types = listOf(GarmentType(1, "Manga corta")),
+                                    ),
+                                items =
+                                    listOf(
+                                        ProductCard(
+                                            id = "11111111-1111-4111-8111-111111111111",
+                                            typeId = 1,
+                                            name = "Playera Clásica",
+                                            basePriceFromCents = 22_000L,
+                                            currency = "MXN",
+                                            available = true,
+                                            cover = null,
+                                        ),
+                                    ),
+                            ),
+                    )
+                }
             }
         }
-        compose.onNodeWithText("Buscar prendas").assertIsNotEnabled()
-        compose.onNodeWithText("Búsqueda y filtros disponibles próximamente.").assertIsDisplayed()
+        compose.onNodeWithText("Buscar prendas").assertIsEnabled()
+        compose.onNodeWithText("Filtros").assertIsDisplayed()
+        compose.onNodeWithText("Playera Clásica").assertIsDisplayed()
+        compose.onNodeWithText("$220.00 MXN").assertIsDisplayed()
         screenshot("catalog")
     }
 
