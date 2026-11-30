@@ -71,6 +71,10 @@ class SessionLifecycleTest {
                         check(releaseRenewal.await(10, TimeUnit.SECONDS))
                         return json(200, tokens("rotated"))
                     }
+                    if (request.path == "/api/v1/sessions/current") {
+                        assertEquals("Bearer rotated", request.getHeader("Authorization"))
+                        return json(200, IDENTITY)
+                    }
                     assertEquals("Bearer rotated", request.getHeader("Authorization"))
                     reading.countDown()
                     check(releaseReads.await(10, TimeUnit.SECONDS))
@@ -108,6 +112,9 @@ class SessionLifecycleTest {
                     if (request.path == "/api/v1/session-renewals") {
                         val number = renewals.incrementAndGet()
                         return json(200, tokens("rotated-$number"))
+                    }
+                    if (request.path == "/api/v1/sessions/current") {
+                        return json(200, IDENTITY)
                     }
                     if (rejectAll) {
                         rejectedReads.incrementAndGet()
@@ -311,6 +318,43 @@ class SessionLifecycleTest {
             ) // The public redirect never receives Authorization.
             assertNotNull(storage.storedSession)
         }
+
+    @Test
+    fun renewalFailsClosedAndRevokesWhenRoleBecomesAdministrator() = runBlocking {
+        authenticate()
+        now += 3_600_000
+        val probeCalls = AtomicInteger()
+        val revokedTokens = mutableListOf<String?>()
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    when {
+                        request.path == "/api/v1/session-renewals" -> json(200, tokens("rotated"))
+                        request.method == "GET" && request.path == "/api/v1/sessions/current" ->
+                            json(
+                                200,
+                                """{"userId":"user","email":"$EMAIL","appRole":"administrador"}""",
+                            )
+                        request.method == "DELETE" &&
+                            request.path == "/api/v1/sessions/current" -> {
+                            revokedTokens += request.getHeader("Authorization")
+                            MockResponse().setResponseCode(204)
+                        }
+                        else -> {
+                            probeCalls.incrementAndGet()
+                            json(200, "{}")
+                        }
+                    }
+            }
+
+        val failure = repository.execute { probe.read(path, it) }.exceptionOrNull() as AuthFailure
+
+        assertEquals("CLIENT_APP_ACCESS_DENIED", failure.code)
+        assertTrue(repository.sessionState.value is SessionState.AccessDenied)
+        assertNull(storage.storedSession)
+        assertEquals(0, probeCalls.get())
+        assertEquals(listOf("Bearer rotated"), revokedTokens)
+    }
 
     interface ProbeApi {
         @GET

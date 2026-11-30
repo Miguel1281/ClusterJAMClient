@@ -21,9 +21,9 @@ object AuthMessageMapper {
             when (failure.code) {
                 "NETWORK_ERROR" -> R.string.auth_error_network
                 "INVALID_RESPONSE" -> R.string.auth_error_invalid_response
-                "CLIENT_APP_ACCESS_DENIED" -> R.string.auth_error_client_access_denied
+                "CLIENT_APP_ACCESS_DENIED",
                 "INVALID_APP_ROLE",
-                "INVALID_IDENTITY_ROLE" -> R.string.auth_error_identity_role
+                "INVALID_IDENTITY_ROLE" -> R.string.auth_error_client_access_denied
                 "IDENTITY_MISMATCH" -> R.string.auth_error_identity_mismatch
                 "INVALID_CREDENTIALS" -> R.string.auth_error_credentials
                 "EMAIL_NOT_CONFIRMED" -> R.string.auth_error_email_not_confirmed

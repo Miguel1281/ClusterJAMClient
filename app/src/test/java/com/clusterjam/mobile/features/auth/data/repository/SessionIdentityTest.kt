@@ -147,14 +147,16 @@ class SessionIdentityTest {
             repository.discardSession().getOrThrow()
             storage.storedSession = savedSession()
             server.enqueue(json(200, identity(role)))
+            server.enqueue(MockResponse().setResponseCode(204))
             val failure = repository.restoreSession().exceptionOrNull() as AuthFailure
             assertEquals("INVALID_IDENTITY_ROLE", failure.code)
             assertNull(failure.status)
             assertNull(storage.storedSession)
             assertTrue(repository.sessionState.value is SessionState.AccessDenied)
             assertRequest("GET", "/api/v1/sessions/current", "Bearer access")
+            assertRequest("DELETE", "/api/v1/sessions/current", "Bearer access")
         }
-        assertEquals(6, server.requestCount)
+        assertEquals(12, server.requestCount)
     }
 
     @Test
@@ -175,10 +177,13 @@ class SessionIdentityTest {
     fun mismatchedUserCannotBecomeAuthenticated() = runBlocking {
         storage.storedSession = savedSession()
         server.enqueue(json(200, identity("cliente", "other-user")))
+        server.enqueue(MockResponse().setResponseCode(204))
         val failure = repository.currentIdentity().exceptionOrNull() as AuthFailure
         assertEquals("IDENTITY_MISMATCH", failure.code)
         assertNull(storage.storedSession)
         assertTrue(repository.sessionState.value is SessionState.AccessDenied)
+        assertRequest("GET", "/api/v1/sessions/current", "Bearer access")
+        assertRequest("DELETE", "/api/v1/sessions/current", "Bearer access")
     }
 
     @Test

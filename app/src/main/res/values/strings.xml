@@ -20,8 +20,7 @@
     <string name="auth_error_network">No se pudo conectar. Verifica tu conexión y vuelve a intentar.</string>
     <string name="auth_error_unexpected">No se pudo completar la operación. Vuelve a intentar.</string>
     <string name="auth_error_invalid_response">El servicio devolvió una respuesta inválida.</string>
-    <string name="auth_error_client_access_denied">Esta aplicación es exclusiva para cuentas de cliente. No tienes acceso desde este dispositivo</string>
-    <string name="auth_error_identity_role">No se pudo verificar un rol válido para esta cuenta. Inicia sesión nuevamente.</string>
+    <string name="auth_error_client_access_denied">No tienes acceso a esta aplicación.</string>
     <string name="auth_error_identity_mismatch">La identidad consultada no corresponde a esta sesión. Inicia sesión nuevamente.</string>
     <string name="auth_use_another_account">Usar otra cuenta</string>
     <string name="auth_access_denied">Acceso denegado</string>

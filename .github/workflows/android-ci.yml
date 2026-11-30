@@ -7,8 +7,8 @@ on:
         branches: [main]
     workflow_dispatch:
         inputs:
-            AUTH_BASE_URL:
-                description: "Backend reachable by the phone; replace X with your computer's LAN IP"
+            API_BASE_URL:
+                description: "Gateway URL reachable by the phone (e.g. https://192.168.1.77/ or http://192.168.1.50:8000/)"
                 required: true
                 type: string
                 default: "https://192.168.1.77/"
@@ -31,8 +31,7 @@ jobs:
         timeout-minutes: 40
         env:
             # Tests use MockWebServer. This URL never contacts a real backend.
-            ORG_GRADLE_PROJECT_authBaseUrl: https://ci.clusterjam.invalid/
-            ORG_GRADLE_PROJECT_profileBaseUrl: https://profile.ci.clusterjam.invalid/
+            ORG_GRADLE_PROJECT_apiBaseUrl: https://ci.clusterjam.invalid/
             # Profile implementation explicitly permits compilation only, without automated tests.
             PROFILE_IMPLEMENTATION: >-
                 ${{ (github.event_name == 'pull_request' && contains(github.head_ref, '/profile/')) ||
@@ -125,10 +124,10 @@ jobs:
             - name: Prepare delivery metadata
               id: metadata
               env:
-                  AUTH_BASE_URL: ${{ inputs.AUTH_BASE_URL || vars.AUTH_BASE_URL }}
+                  API_BASE_URL: ${{ inputs.API_BASE_URL || vars.API_BASE_URL || vars.AUTH_BASE_URL }}
               run: |
-                  if [[ -z "$AUTH_BASE_URL" ]]; then
-                    echo "::error::Set AUTH_BASE_URL in the apk-testing environment for automatic main delivery."
+                  if [[ -z "$API_BASE_URL" ]]; then
+                    echo "::error::Set API_BASE_URL in the apk-testing environment for automatic main delivery."
                     exit 1
                   fi
                   version_code=$((100000 + GITHUB_RUN_NUMBER))
@@ -136,7 +135,7 @@ jobs:
                   printf 'version_code=%s\nartifact_name=%s\n' "$version_code" "$artifact_name" >> "$GITHUB_OUTPUT"
                   mkdir -p distribution build/reports/ci
                   printf 'Commit: %s\nRun: %s (attempt %s)\nVersion code: %s\nBackend: %s\n' \
-                    "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$version_code" "$AUTH_BASE_URL" \
+                    "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$version_code" "$API_BASE_URL" \
                     > distribution/BUILD-INFO.txt
 
             - name: Restore testing keystore
@@ -160,7 +159,7 @@ jobs:
             - name: Build APK with stable testing signature
               env:
                   CLUSTERJAM_KEYSTORE_PATH: ${{ runner.temp }}/clusterjam-signing/testing.jks
-                  ORG_GRADLE_PROJECT_authBaseUrl: ${{ inputs.AUTH_BASE_URL || vars.AUTH_BASE_URL }}
+                  ORG_GRADLE_PROJECT_apiBaseUrl: ${{ inputs.API_BASE_URL || vars.API_BASE_URL || vars.AUTH_BASE_URL }}
                   ORG_GRADLE_PROJECT_distributeApk: "true"
                   ORG_GRADLE_PROJECT_apkVersionCode: ${{ steps.metadata.outputs.version_code }}
                   CLUSTERJAM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}

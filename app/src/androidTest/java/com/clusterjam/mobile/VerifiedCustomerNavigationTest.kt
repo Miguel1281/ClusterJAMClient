@@ -194,7 +194,6 @@ class VerifiedCustomerNavigationTest {
         private const val USER_ID = "11111111-1111-4111-8111-111111111111"
         private const val EMAIL = "client@example.com"
         private const val NOW = 1_700_000_000_000L
-        private const val DENIAL =
-            "Esta aplicación es exclusiva para cuentas de cliente. No tienes acceso desde este dispositivo"
+        private const val DENIAL = "No tienes acceso a esta aplicación."
     }
 }

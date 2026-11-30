@@ -1,15 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <!--
+        Debug-only configuration for local HTTP testing against cluster-jam/infra/local
+        (emulator 10.0.2.2:8000, adb reverse 127.0.0.1:8000, or LAN IP).
+        System CAs remain trusted so external HTTPS hosts (such as Supabase Storage) work.
+        Release builds exclude this file and enforce HTTPS via main AndroidManifest.xml.
+    -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
 
     <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">supabase.co</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+
+    <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">192.168.1.77</domain>
         <trust-anchors>
             <certificates src="@raw/cluster_jam_ca" />
+            <certificates src="system" />
         </trust-anchors>
     </domain-config>
 </network-security-config>

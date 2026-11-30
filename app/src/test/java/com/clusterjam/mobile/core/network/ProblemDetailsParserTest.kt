@@ -1,7 +1,8 @@
 package com.clusterjam.mobile.core.network
 
-import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -11,18 +12,24 @@ class ProblemDetailsParserTest {
 
     @Test
     fun readsCommonFieldsAndExtensionsWithoutInterpretingBusinessRules() {
-        val problem = parser.parse(body("""
-            {
-                "type":"about:blank",
-                "title":"Unprocessable Entity",
-                "status":422,
-                "detail":"Request validation failed.",
-                "instance":"/api/v1/sessions",
-                "code":"VALIDATION_ERROR",
-                "errors":[null,"email must be an email"],
-                "traceId":"trace-id"
-            }
-        """.trimIndent()))
+        val problem =
+            parser.parse(
+                body(
+                    """
+                    {
+                        "type":"about:blank",
+                        "title":"Unprocessable Entity",
+                        "status":422,
+                        "detail":"Request validation failed.",
+                        "instance":"/api/v1/sessions",
+                        "code":"VALIDATION_ERROR",
+                        "errors":[null,"email must be an email"],
+                        "traceId":"trace-id"
+                    }
+                    """
+                        .trimIndent(),
+                ),
+            )
 
         requireNotNull(problem)
         assertEquals("about:blank", problem.type)
@@ -44,5 +51,5 @@ class ProblemDetailsParserTest {
     }
 
     private fun body(value: String): ResponseBody =
-        ResponseBody.create(MediaType.get("application/problem+json"), value)
+        value.toResponseBody("application/problem+json".toMediaType())
 }

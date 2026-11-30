@@ -2,8 +2,8 @@ package com.clusterjam.mobile.features.auth.data.mapper
 
 import com.clusterjam.mobile.features.auth.domain.model.AuthFailure
 import java.io.IOException
-import okhttp3.MediaType
-import okhttp3.ResponseBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,12 +16,13 @@ import retrofit2.Response
 class AuthErrorMapperTest {
     @Test
     fun knownBusinessCodeDoesNotExposeServerDetail() {
-        val failure = mapAuthError(
-            httpError(
-                401,
-                """{"code":"INVALID_CREDENTIALS","detail":"Private provider diagnostic"}"""
+        val failure =
+            mapAuthError(
+                httpError(
+                    401,
+                    """{"code":"INVALID_CREDENTIALS","detail":"Private provider diagnostic"}""",
+                ),
             )
-        )
 
         assertEquals("INVALID_CREDENTIALS", failure.code)
         assertFalse(failure.message.orEmpty().contains("Private provider diagnostic"))
@@ -49,9 +50,10 @@ class AuthErrorMapperTest {
 
     @Test
     fun httpStatusTakesPrecedenceOverStatusInsideProblemBody() {
-        val failure = mapAuthError(
-            httpError(503, """{"status":200,"code":"SERVICE_UNAVAILABLE"}""")
-        )
+        val failure =
+            mapAuthError(
+                httpError(503, """{"status":200,"code":"SERVICE_UNAVAILABLE"}"""),
+            )
 
         assertEquals(503, failure.status)
         assertEquals("SERVICE_UNAVAILABLE", failure.code)
@@ -59,18 +61,20 @@ class AuthErrorMapperTest {
 
     @Test
     fun optionalProblemMetadataIgnoresEmptyValues() {
-        val failure = mapAuthError(
-            httpError(
-                422,
-                """
-                {
-                    "code":"VALIDATION_ERROR",
-                    "errors":[null," ","email must be an email"],
-                    "traceId":" "
-                }
-                """.trimIndent()
+        val failure =
+            mapAuthError(
+                httpError(
+                    422,
+                    """
+                    {
+                        "code":"VALIDATION_ERROR",
+                        "errors":[null," ","email must be an email"],
+                        "traceId":" "
+                    }
+                    """
+                        .trimIndent(),
+                ),
             )
-        )
 
         assertEquals(listOf("email must be an email"), failure.validationErrors)
         assertNull(failure.traceId)
@@ -92,10 +96,11 @@ class AuthErrorMapperTest {
         assertSame(original, mapAuthError(original))
     }
 
-    private fun httpError(status: Int, body: String): HttpException = HttpException(
-        Response.error<Unit>(
-            status,
-            ResponseBody.create(MediaType.get("application/problem+json"), body)
+    private fun httpError(status: Int, body: String): HttpException =
+        HttpException(
+            Response.error<Unit>(
+                status,
+                body.toResponseBody("application/problem+json".toMediaType()),
+            ),
         )
-    )
 }

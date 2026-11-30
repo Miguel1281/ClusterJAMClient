@@ -1,6 +1,8 @@
 package com.clusterjam.mobile.app.di
 
 import android.content.Context
+import coil.ImageLoader
+import coil.request.CachePolicy
 import com.clusterjam.mobile.BuildConfig
 import com.clusterjam.mobile.core.network.HealthApiService
 import com.clusterjam.mobile.core.network.NetworkModule
@@ -26,8 +28,7 @@ class AppContainer(context: Context) {
         AuthRepositoryImpl(
             authApiService,
             secureStorage,
-            apiBaseUrl = BuildConfig.AUTH_BASE_URL,
-            profileBaseUrl = BuildConfig.PROFILE_BASE_URL,
+            apiBaseUrl = BuildConfig.API_BASE_URL,
         )
     }
 
@@ -47,5 +48,13 @@ class AppContainer(context: Context) {
 
     val healthApiService: HealthApiService by lazy {
         networkModule.retrofit.create(HealthApiService::class.java)
+    }
+
+    val imageLoader: ImageLoader by lazy {
+        ImageLoader.Builder(applicationContext)
+            .okHttpClient { networkModule.imageOkHttpClient }
+            .diskCachePolicy(CachePolicy.DISABLED)
+            .respectCacheHeaders(false)
+            .build()
     }
 }
