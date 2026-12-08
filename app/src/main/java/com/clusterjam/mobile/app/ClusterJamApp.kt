@@ -13,7 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.app.navigation.AppNavHost
@@ -28,6 +28,8 @@ import com.clusterjam.mobile.features.auth.presentation.login.LoginViewModel
 import com.clusterjam.mobile.features.auth.presentation.recovery.PasswordRecoveryStep
 import com.clusterjam.mobile.features.auth.presentation.recovery.PasswordRecoveryViewModel
 import com.clusterjam.mobile.features.auth.presentation.registration.RegistrationViewModel
+import com.clusterjam.mobile.features.payments.presentation.PaymentViewModel
+import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.delay
 
 @Composable
@@ -36,10 +38,12 @@ fun ClusterJamApp(
     recoveryViewModel: PasswordRecoveryViewModel,
     loginViewModel: LoginViewModel,
     registrationViewModel: RegistrationViewModel,
+    paymentViewModel: PaymentViewModel? = null,
+    paymentSheet: PaymentSheet? = null,
 ) {
     val state by appViewModel.uiState.collectAsStateWithLifecycle()
     val recoveryState by recoveryViewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleOwner = remember { ProcessLifecycleOwner.get() }
     DisposableEffect(lifecycleOwner, appViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -234,6 +238,8 @@ fun ClusterJamApp(
                                         appViewModel.logout()
                                     },
                                     onRefreshIdentity = appViewModel::refreshIdentity,
+                                    paymentViewModel = paymentViewModel,
+                                    paymentSheet = paymentSheet,
                                 )
                             }
                         }

@@ -8,6 +8,15 @@ plugins {
 
 val distributeApk =
     providers.gradleProperty("distributeApk").map(String::toBooleanStrict).orElse(false).get()
+val stripePublishableKey = providers.gradleProperty("stripePublishableKey").orElse("").get().trim()
+
+require(
+    stripePublishableKey.isEmpty() ||
+        Regex("^pk_(test|live)_[A-Za-z0-9_]+$").matches(stripePublishableKey),
+) {
+    "stripePublishableKey must be a Stripe publishable key (pk_test_ or pk_live_). Never use a secret key."
+}
+
 val configuredApiBaseUrl = providers.gradleProperty("apiBaseUrl")
 val apkVersionCode =
     providers
@@ -74,6 +83,7 @@ android {
         targetSdk = 37
         versionCode = apkVersionCode
         versionName = if (distributeApk) "1.0-test.$apkVersionCode" else "1.0"
+        buildConfigField("String", "STRIPE_PUBLISHABLE_KEY", "\"$stripePublishableKey\"")
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -136,6 +146,8 @@ androidComponents {
 }
 
 dependencies {
+    implementation(libs.stripe.paymentsheet)
+    implementation(libs.androidx.lifecycle.process)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

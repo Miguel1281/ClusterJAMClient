@@ -38,6 +38,14 @@ class NetworkModule {
         )
     }
 
+    val paymentsRetrofit: Retrofit by lazy {
+        createRetrofit(
+            BuildConfig.API_BASE_URL,
+            logRequests = false,
+            protectedRequest = { isProtectedPaymentsRequest(it, BuildConfig.API_BASE_URL) },
+        )
+    }
+
     val imageOkHttpClient: OkHttpClient by lazy {
         createImageOkHttpClient(requireHttps = true, logRequests = BuildConfig.DEBUG)
     }

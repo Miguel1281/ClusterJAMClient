@@ -22,6 +22,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.clusterjam.mobile.BuildConfig
 import com.clusterjam.mobile.ClusterJamApplication
 import com.clusterjam.mobile.app.di.ViewModelFactories
 import com.clusterjam.mobile.features.auth.domain.model.VerifiedIdentity
@@ -39,6 +40,9 @@ import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailS
 import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailViewModel
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListUiState
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewModel
+import com.clusterjam.mobile.features.payments.presentation.PaymentPreviewScreen
+import com.clusterjam.mobile.features.payments.presentation.PaymentRoute
+import com.clusterjam.mobile.features.payments.presentation.PaymentViewModel
 import com.clusterjam.mobile.features.profile.domain.model.OnboardingStatus
 import com.clusterjam.mobile.features.profile.presentation.ProfileFormMode
 import com.clusterjam.mobile.features.profile.presentation.ProfileFormScreen
@@ -54,6 +58,7 @@ import com.clusterjam.mobile.features.profile.presentation.addresses.AddressList
 import com.clusterjam.mobile.features.profile.presentation.addresses.AddressStage
 import com.clusterjam.mobile.features.profile.presentation.addresses.AddressUiState
 import com.clusterjam.mobile.features.profile.presentation.addresses.AddressViewModel
+import com.stripe.android.paymentsheet.PaymentSheet
 
 @Composable
 fun AppNavHost(
@@ -64,6 +69,8 @@ fun AppNavHost(
     isSessionBusy: Boolean,
     onLogout: () -> Unit,
     onRefreshIdentity: () -> Unit,
+    paymentViewModel: PaymentViewModel? = null,
+    paymentSheet: PaymentSheet? = null,
 ) {
     val recoveryState by recoveryViewModel.uiState.collectAsStateWithLifecycle()
     val loginState by loginViewModel.uiState.collectAsStateWithLifecycle()
@@ -79,6 +86,7 @@ fun AppNavHost(
                     repository = container.authRepository,
                     profileRepository = container.profileRepository,
                     catalogRepository = container.catalogRepository,
+                    paymentRepository = container.paymentRepository,
                     onClearImageCache = { container.imageLoader.memoryCache?.clear() },
                 )
             }
@@ -130,7 +138,9 @@ fun AppNavHost(
     }
     val startDestination = remember {
         when {
-            identity != null -> Routes.PROFILE_GATE
+            identity != null ->
+                paymentViewModel?.resumablePaymentId(identity.userId)?.let(Routes::payment)
+                    ?: Routes.PROFILE_GATE
             registrationState.step == RegistrationStep.WAITING_CODE -> Routes.EMAIL_CONFIRMATION
             else -> Routes.LOGIN
         }
@@ -445,6 +455,41 @@ fun AppNavHost(
                         )
                     }
                 }
+                composable(
+                    Routes.PAYMENT,
+                    arguments = listOf(navArgument("paymentId") { type = NavType.StringType }),
+                ) { entry ->
+                    if (factory != null) {
+                        val model: PaymentViewModel =
+                            paymentViewModel ?: viewModel(factory = factory)
+                        PaymentRoute(
+                            entry.arguments?.getString("paymentId").orEmpty(),
+                            model,
+                            paymentSheet,
+                            onBack = {
+                                model.close()
+                                if (!navController.popBackStack()) showRoot(Routes.CATALOG)
+                            },
+                            onDone = {
+                                model.close()
+                                showRoot(Routes.CATALOG)
+                            },
+                        )
+                    } else
+                        ProfileGateScreen(
+                            profileState,
+                            { profileViewModel?.refresh() },
+                            onLogout,
+                            onRefreshIdentity,
+                        )
+                }
+                if (BuildConfig.DEBUG) {
+                    composable(Routes.PAYMENT_PREVIEW) {
+                        PaymentPreviewScreen {
+                            if (!navController.popBackStack()) showRoot(Routes.PROFILE)
+                        }
+                    }
+                }
                 composable(Routes.PROFILE) {
                     if (!profileReady)
                         ProfileGateScreen(
@@ -472,6 +517,10 @@ fun AppNavHost(
                                     else ProfileFormMode.ONBOARDING,
                                 )
                             },
+                            onPreviewPaymentClick =
+                                if (BuildConfig.DEBUG)
+                                    ({ navController.navigate(Routes.PAYMENT_PREVIEW) })
+                                else null,
                             onManageAddressesClick = {
                                 navController.navigate(Routes.ADDRESSES) { launchSingleTop = true }
                             },

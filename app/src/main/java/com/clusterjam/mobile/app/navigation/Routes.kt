@@ -7,6 +7,11 @@ object Routes {
     const val RECOVERY = "recovery"
     const val CATALOG = "catalog"
     const val CATALOG_DETAIL = "catalog/{productId}"
+    const val PAYMENT = "payments/{paymentId}"
+    const val PAYMENT_PREVIEW = "payment-preview"
+
+    fun payment(paymentId: String): String = "payments/$paymentId"
+
     const val PROFILE = "profile"
     const val PROFILE_GATE = "profile-gate"
     const val ONBOARDING = "profile-onboarding"
