@@ -482,6 +482,15 @@ la comprobación de firma y la limpieza temporal. Las acciones están fijadas a 
 Para impedir merges con verificaciones fallidas, configurar **Verify Android** como comprobación
 obligatoria en la regla de protección de `main` del repositorio.
 
+### SonarQube Cloud
+
+En los secretos del repositorio configurar `SONAR_TOKEN`; en variables, `SONAR_ORGANIZATION`
+y `SONAR_ANDROID_ENABLED=true`. Crear antes el proyecto `<organizacion>_cluster-jam-android`
+en SonarQube Cloud con análisis mediante CI; si su clave difiere, definir `SONAR_PROJECT_KEY`.
+El análisis usa la variante debug después de las verificaciones y espera el Quality Gate.
+No agrega pruebas ni medición de cobertura. Sin activación explícita se omite con un aviso;
+los PR de forks no reciben el token ni ejecutan el análisis.
+
 ### Preparar la firma una sola vez
 
 Crear en **Settings → Environments** el entorno `apk-testing` y limitar **Deployment branches
