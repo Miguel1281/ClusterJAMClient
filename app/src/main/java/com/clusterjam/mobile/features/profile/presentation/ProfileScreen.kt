@@ -32,6 +32,7 @@ fun ProfileScreen(
     onRefreshProfileClick: () -> Unit = {},
     onEditProfileClick: (() -> Unit)? = null,
     onManageAddressesClick: (() -> Unit)? = null,
+    onPreviewPaymentClick: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -70,6 +71,15 @@ fun ProfileScreen(
                             else R.string.profile_onboarding_title,
                         ),
                     )
+                }
+            }
+            onPreviewPaymentClick?.let { preview ->
+                TextButton(
+                    onClick = preview,
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.payment_preview))
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {

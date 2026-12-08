@@ -13,6 +13,8 @@ import com.clusterjam.mobile.features.auth.presentation.registration.Registratio
 import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepository
 import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailViewModel
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewModel
+import com.clusterjam.mobile.features.payments.domain.PaymentRepository
+import com.clusterjam.mobile.features.payments.presentation.PaymentViewModel
 import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepository
 import com.clusterjam.mobile.features.profile.presentation.ProfileFormViewModel
 import com.clusterjam.mobile.features.profile.presentation.ProfileViewModel
@@ -22,9 +24,19 @@ class ViewModelFactories(
     private val repository: AuthRepository,
     private val profileRepository: ProfileRepository? = null,
     private val catalogRepository: CatalogRepository? = null,
+    private val paymentRepository: PaymentRepository? = null,
     private val onClearImageCache: () -> Unit = {},
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+        if (modelClass == PaymentViewModel::class.java) {
+            @Suppress("UNCHECKED_CAST")
+            return PaymentViewModel(
+                requireNotNull(paymentRepository),
+                repository,
+                extras.createSavedStateHandle(),
+            )
+                as T
+        }
         if (modelClass == AddressViewModel::class.java) {
             @Suppress("UNCHECKED_CAST")
             return AddressViewModel(
@@ -63,6 +75,8 @@ class ViewModelFactories(
                         repository,
                         SavedStateHandle(),
                     )
+                PaymentViewModel::class.java ->
+                    PaymentViewModel(requireNotNull(paymentRepository), repository)
                 AppViewModel::class.java -> AppViewModel(repository)
                 CatalogListViewModel::class.java ->
                     CatalogListViewModel(

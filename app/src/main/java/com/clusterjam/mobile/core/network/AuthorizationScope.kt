@@ -81,3 +81,12 @@ private fun isValidSmallPositiveId(value: String): Boolean {
     val parsed = value.toIntOrNull() ?: return false
     return parsed in 1..32767 && parsed.toString() == value
 }
+
+internal fun isProtectedPaymentsRequest(request: Request, baseUrl: String): Boolean {
+    if (request.method != "GET") return false
+    val suffix = apiV1Suffix(request, baseUrl) ?: return false
+    return suffix.size in 2..3 &&
+        suffix[0] == "payments" &&
+        UUID_SEGMENT.matches(suffix[1]) &&
+        (suffix.size == 2 || suffix[2] == "client-secret")
+}

@@ -160,6 +160,7 @@ jobs:
               env:
                   CLUSTERJAM_KEYSTORE_PATH: ${{ runner.temp }}/clusterjam-signing/testing.jks
                   ORG_GRADLE_PROJECT_apiBaseUrl: ${{ inputs.API_BASE_URL || vars.API_BASE_URL || vars.AUTH_BASE_URL }}
+                  ORG_GRADLE_PROJECT_stripePublishableKey: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
                   ORG_GRADLE_PROJECT_distributeApk: "true"
                   ORG_GRADLE_PROJECT_apkVersionCode: ${{ steps.metadata.outputs.version_code }}
                   CLUSTERJAM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
