@@ -3,6 +3,19 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.spotless)
+    alias(libs.plugins.sonarqube)
+}
+
+sonar {
+    properties {
+        property("sonar.projectName", "Cluster JAM Android")
+        property("sonar.sourceEncoding", "UTF-8")
+        property("sonar.exclusions", "**/build/**,**/.gradle/**")
+    }
+}
+
+project(":app") {
+    sonar { setAndroidVariant("debug") }
 }
 
 spotless {

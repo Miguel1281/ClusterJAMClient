@@ -76,6 +76,40 @@ jobs:
                   bash ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleRelease \
                     2>&1 | tee build/reports/ci/verification.log
 
+            - name: Check SonarQube Cloud configuration
+              id: sonar
+              if: >-
+                  github.event_name != 'pull_request' ||
+                  github.event.pull_request.head.repo.full_name == github.repository
+              env:
+                  SONAR_ANDROID_ENABLED: ${{ vars.SONAR_ANDROID_ENABLED }}
+                  SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+                  SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+              run: |
+                  if [[ "$SONAR_ANDROID_ENABLED" != "true" ]]; then
+                    echo "::notice::SonarQube is disabled. Configure SONAR_TOKEN and SONAR_ORGANIZATION, create the Android project, then set SONAR_ANDROID_ENABLED=true."
+                    exit 0
+                  fi
+                  if [[ -z "$SONAR_TOKEN" || -z "$SONAR_ORGANIZATION" ]]; then
+                    echo "::error::Missing SONAR_TOKEN secret or SONAR_ORGANIZATION variable."
+                    exit 1
+                  fi
+                  echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+            - name: Run SonarQube Cloud analysis
+              if: steps.sonar.outputs.enabled == 'true'
+              env:
+                  SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+                  SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+                  SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY || format('{0}_cluster-jam-android', vars.SONAR_ORGANIZATION) }}
+              run: |
+                  bash ./gradlew --no-daemon --no-configuration-cache --console=plain sonar \
+                    "-Dsonar.organization=$SONAR_ORGANIZATION" \
+                    "-Dsonar.projectKey=$SONAR_PROJECT_KEY" \
+                    -Dsonar.host.url=https://sonarcloud.io \
+                    -Dsonar.qualitygate.wait=true \
+                    -Dsonar.qualitygate.timeout=300
+
             - name: Upload verification reports
               if: always()
               uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
