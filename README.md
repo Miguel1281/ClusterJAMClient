@@ -509,6 +509,8 @@ el HTML se encuentra junto a él en `index.html`, también incluido en los artef
 Para generarlos localmente: `./gradlew :app:createDebugUnitTestCoverageReport`.
 Las pantallas no ejercitadas por pruebas JVM cuentan como no cubiertas; no se excluyen para subir
 el porcentaje. La importación de cobertura no garantiza alcanzar el 80 % del Quality Gate.
+Al actualizar dependencias, regenerar y revisar sus hashes con
+`./gradlew --refresh-dependencies --write-verification-metadata sha256 :app:dependencies`.
 
 Sin activación explícita Sonar se omite con un aviso; al activarlo siguen siendo necesarios
 `SONAR_TOKEN`, `SONAR_ORGANIZATION` y el proyecto indicado por `SONAR_PROJECT_KEY`.
