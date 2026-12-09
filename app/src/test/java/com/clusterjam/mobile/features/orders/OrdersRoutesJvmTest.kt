@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import coil.ImageLoader
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.app.di.ViewModelFactories
@@ -337,10 +338,10 @@ class OrdersRoutesJvmTest {
                             emptyFlow()
                     },
             )
-        val extras = compose.activity.defaultViewModelCreationExtras
-        assertNotNull(factory.create(CartViewModel::class.java, extras))
-        assertNotNull(factory.create(OrderDetailViewModel::class.java, extras))
-        assertNotNull(factory.create(OrdersListViewModel::class.java, extras))
+        val provider = ViewModelProvider(compose.activity, factory)
+        assertNotNull(provider[CartViewModel::class.java])
+        assertNotNull(provider[OrderDetailViewModel::class.java])
+        assertNotNull(provider[OrdersListViewModel::class.java])
         assertNotNull(factory.create(CartViewModel::class.java))
         assertNotNull(factory.create(OrderDetailViewModel::class.java))
         assertNotNull(factory.create(OrdersListViewModel::class.java))
