@@ -44,6 +44,8 @@ class DesignActions(
     val copy: () -> Unit = {},
     val analyze: () -> Unit = {},
     val previews: () -> Unit = {},
+    val addToCart: ((variantId: String, designId: String, quantity: Int) -> Unit)? = null,
+    val openCart: (() -> Unit)? = null,
 )
 
 class DesignImages(
@@ -64,6 +66,9 @@ fun PersonalizationScreen(
     state: PersonalizationUiState,
     actions: DesignActions = DesignActions(),
     images: DesignImages = DesignImages(),
+    cartAdding: Boolean = false,
+    cartFeedbackRes: Int? = null,
+    cartFeedbackIsError: Boolean = false,
 ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 700.dp).fillMaxSize()) {
@@ -107,7 +112,15 @@ fun PersonalizationScreen(
                         Text(stringResource(R.string.design_loading))
                     }
                 }
-            } else if (state.editor) Editor(state, actions, images)
+            } else if (state.editor)
+                Editor(
+                    state,
+                    actions,
+                    images,
+                    cartAdding = cartAdding,
+                    cartFeedbackRes = cartFeedbackRes,
+                    cartFeedbackIsError = cartFeedbackIsError,
+                )
             else Library(state, actions, images)
         }
     }
@@ -236,8 +249,16 @@ private fun Library(state: PersonalizationUiState, actions: DesignActions, image
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Editor(state: PersonalizationUiState, actions: DesignActions, images: DesignImages) {
+private fun Editor(
+    state: PersonalizationUiState,
+    actions: DesignActions,
+    images: DesignImages,
+    cartAdding: Boolean = false,
+    cartFeedbackRes: Int? = null,
+    cartFeedbackIsError: Boolean = false,
+) {
     var showPreview by remember(state.saved?.id) { mutableStateOf(false) }
+    var cartQuantity by remember(state.saved?.id) { mutableIntStateOf(1) }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.weight(1f).testTag("designEditorList"),
@@ -515,10 +536,100 @@ private fun Editor(state: PersonalizationUiState, actions: DesignActions, images
         Surface(shadowElevation = 6.dp, color = MaterialTheme.colorScheme.surface) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (!state.frozen)
+                if (state.busy || cartAdding) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (cartFeedbackRes != null) {
+                    Surface(
+                        color =
+                            if (cartFeedbackIsError) MaterialTheme.colorScheme.errorContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                stringResource(cartFeedbackRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color =
+                                    if (cartFeedbackIsError) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            actions.openCart?.let { goCart ->
+                                TextButton(onClick = goCart) {
+                                    Text(stringResource(R.string.design_go_to_cart))
+                                }
+                            }
+                        }
+                    }
+                }
+                val savedDesign = state.saved
+                if (savedDesign != null && state.readyForCart && actions.addToCart != null) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { if (cartQuantity > 1) cartQuantity-- },
+                                enabled = !cartAdding && cartQuantity > 1,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.size(44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("-")
+                            }
+                            Text(
+                                cartQuantity.toString(),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                            OutlinedButton(
+                                onClick = { if (cartQuantity < 99) cartQuantity++ },
+                                enabled = !cartAdding && cartQuantity < 99,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.size(44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("+")
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                actions.addToCart.invoke(
+                                    savedDesign.variantId,
+                                    savedDesign.id,
+                                    cartQuantity,
+                                )
+                            },
+                            enabled = !cartAdding && !state.busy,
+                            modifier =
+                                Modifier.weight(1f)
+                                    .heightIn(min = 52.dp)
+                                    .testTag("addDesignToCart"),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (cartAdding) R.string.design_adding_to_cart
+                                    else R.string.design_add_to_cart,
+                                ),
+                            )
+                        }
+                    }
+                    if (state.frozen) {
+                        Muted(stringResource(R.string.design_frozen_hint), small = true)
+                    }
+                } else if (!state.frozen) {
                     Button(
                         onClick = actions.save,
                         enabled = state.canSave,
@@ -535,7 +646,18 @@ private fun Editor(state: PersonalizationUiState, actions: DesignActions, images
                             ),
                         )
                     }
-                else Muted(stringResource(R.string.design_frozen_hint), small = true)
+                    if (
+                        savedDesign != null &&
+                            !state.dirty &&
+                            !state.conflict &&
+                            !state.uncertain &&
+                            actions.addToCart != null
+                    ) {
+                        Muted(stringResource(R.string.design_cart_not_ready), small = true)
+                    }
+                } else {
+                    Muted(stringResource(R.string.design_frozen_hint), small = true)
+                }
             }
         }
     }

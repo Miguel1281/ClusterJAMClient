@@ -22,7 +22,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.clusterjam.mobile.BuildConfig
 import com.clusterjam.mobile.ClusterJamApplication
 import com.clusterjam.mobile.app.di.ViewModelFactories
 import com.clusterjam.mobile.features.auth.domain.model.VerifiedIdentity
@@ -40,7 +39,13 @@ import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailS
 import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailViewModel
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListUiState
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewModel
-import com.clusterjam.mobile.features.payments.presentation.PaymentPreviewScreen
+import com.clusterjam.mobile.features.orders.presentation.CartRoute
+import com.clusterjam.mobile.features.orders.presentation.CartUiState
+import com.clusterjam.mobile.features.orders.presentation.CartViewModel
+import com.clusterjam.mobile.features.orders.presentation.OrderDetailRoute
+import com.clusterjam.mobile.features.orders.presentation.OrderDetailViewModel
+import com.clusterjam.mobile.features.orders.presentation.OrdersListRoute
+import com.clusterjam.mobile.features.orders.presentation.OrdersListViewModel
 import com.clusterjam.mobile.features.payments.presentation.PaymentRoute
 import com.clusterjam.mobile.features.payments.presentation.PaymentViewModel
 import com.clusterjam.mobile.features.personalization.presentation.PersonalizationRoute
@@ -92,6 +97,10 @@ fun AppNavHost(
                     catalogRepository = container.catalogRepository,
                     paymentRepository = container.paymentRepository,
                     onClearImageCache = { container.imageLoader.memoryCache?.clear() },
+                    personalizationRepository = container.personalizationRepository,
+                    ordersRepository = container.ordersRepository,
+                    orderUpdatesClient = container.orderUpdatesClient,
+                    orderHistoryStore = container.orderHistoryStore,
                 )
             }
         } else null
@@ -104,6 +113,10 @@ fun AppNavHost(
         if (factory != null) viewModel(factory = factory) else null
     val catalogListViewModel: CatalogListViewModel? =
         if (factory != null) viewModel(factory = factory) else null
+    val cartViewModel: CartViewModel? =
+        if (factory != null) viewModel(factory = factory) else null
+    val ordersListViewModel: OrdersListViewModel? =
+        if (factory != null) viewModel(factory = factory) else null
     val addressState =
         addressViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: AddressUiState()
     val profileState =
@@ -112,6 +125,8 @@ fun AppNavHost(
         formViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: ProfileFormUiState()
     val catalogState =
         catalogListViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: CatalogListUiState()
+    val cartState =
+        cartViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: CartUiState()
     LaunchedEffect(formState.snapshot?.revision, formState.isBusy, formState.needsReload) {
         if (!formState.isBusy && !formState.needsReload) {
             formState.snapshot?.let { profileViewModel?.acceptServerProfile(it) }
@@ -209,7 +224,16 @@ fun AppNavHost(
                     !addressState.isWriting
             ) {
                 showRoot(Routes.ADDRESSES)
-            } else if ((route == Routes.CATALOG || route == Routes.CATALOG_DETAIL) && !completed) {
+            } else if (
+                route in
+                    setOf(
+                        Routes.CATALOG,
+                        Routes.CATALOG_DETAIL,
+                        Routes.CART,
+                        Routes.ORDERS,
+                        Routes.ORDER_DETAIL,
+                    ) && !completed
+            ) {
                 formViewModel?.begin(ProfileFormMode.ONBOARDING)
                 showRoot(Routes.ONBOARDING)
             } else if (
@@ -286,6 +310,17 @@ fun AppNavHost(
         onNavigateToProfile = {
             navController.navigate(Routes.PROFILE) { launchSingleTop = true }
         },
+        onNavigateToCart = {
+            if (completed) {
+                navController.navigate(Routes.CART) { launchSingleTop = true }
+            }
+        },
+        onNavigateToOrders = {
+            if (completed) {
+                navController.navigate(Routes.ORDERS) { launchSingleTop = true }
+            }
+        },
+        cartBadgeCount = cartState.cartBadgeCount,
     ) { paddingValues ->
         NavHost(
             navController = navController,
@@ -476,6 +511,80 @@ fun AppNavHost(
                         )
                     }
                 }
+                composable(Routes.CART) {
+                    if (completed && cartViewModel != null && container != null) {
+                        CartRoute(
+                            viewModel = cartViewModel,
+                            imageLoader = container.personalizationImageLoader,
+                            onExploreCatalog = { showRoot(Routes.CATALOG) },
+                            onManageAddresses = {
+                                navController.navigate(Routes.ADDRESSES) { launchSingleTop = true }
+                            },
+                            onCompleteProfile = { openForm(ProfileFormMode.EDIT) },
+                            onCheckoutAccepted = { orderId ->
+                                navController.navigate(Routes.orderDetail(orderId)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                        )
+                    } else {
+                        ProfileGateScreen(
+                            profileState,
+                            { profileViewModel?.refresh() },
+                            onLogout,
+                            onRefreshIdentity,
+                        )
+                    }
+                }
+                composable(Routes.ORDERS) {
+                    if (completed && ordersListViewModel != null) {
+                        OrdersListRoute(
+                            viewModel = ordersListViewModel,
+                            onOpenOrder = { orderId ->
+                                navController.navigate(Routes.orderDetail(orderId)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onExploreCatalog = { showRoot(Routes.CATALOG) },
+                        )
+                    } else {
+                        ProfileGateScreen(
+                            profileState,
+                            { profileViewModel?.refresh() },
+                            onLogout,
+                            onRefreshIdentity,
+                        )
+                    }
+                }
+                composable(
+                    route = Routes.ORDER_DETAIL,
+                    arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+                ) { entry ->
+                    val orderId = entry.arguments?.getString("orderId").orEmpty()
+                    if (completed && factory != null && container != null) {
+                        val detailViewModel: OrderDetailViewModel = viewModel(factory = factory)
+                        OrderDetailRoute(
+                            orderId = orderId,
+                            viewModel = detailViewModel,
+                            imageLoader = container.personalizationImageLoader,
+                            onBack = {
+                                if (!navController.popBackStack()) showRoot(Routes.ORDERS)
+                            },
+                            onPay = { paymentId ->
+                                navController.navigate(Routes.payment(paymentId)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                        )
+                    } else {
+                        ProfileGateScreen(
+                            profileState,
+                            { profileViewModel?.refresh() },
+                            onLogout,
+                            onRefreshIdentity,
+                        )
+                    }
+                }
                 composable(
                     Routes.PAYMENT,
                     arguments = listOf(navArgument("paymentId") { type = NavType.StringType }),
@@ -483,6 +592,9 @@ fun AppNavHost(
                     if (factory != null) {
                         val model: PaymentViewModel =
                             paymentViewModel ?: viewModel(factory = factory)
+                        val returnToOrder =
+                            navController.previousBackStackEntry?.destination?.route ==
+                                Routes.ORDER_DETAIL
                         PaymentRoute(
                             entry.arguments?.getString("paymentId").orEmpty(),
                             model,
@@ -493,7 +605,11 @@ fun AppNavHost(
                             },
                             onDone = {
                                 model.close()
-                                showRoot(Routes.CATALOG)
+                                if (returnToOrder && navController.popBackStack()) {
+                                    // Returned to OrderDetailRoute; lifecycle refresh updates state.
+                                } else {
+                                    showRoot(Routes.CATALOG)
+                                }
                             },
                         )
                     } else
@@ -514,14 +630,23 @@ fun AppNavHost(
                             },
                             onCatalog = { showRoot(Routes.CATALOG) },
                             onPickPhoto = onPickDesignPhoto,
+                            onAddToCart =
+                                if (completed && cartViewModel != null) {
+                                    { variantId, designId, quantity ->
+                                        cartViewModel
+                                            .addDesignToCart(variantId, designId, quantity)
+                                            .map { Unit }
+                                    }
+                                } else null,
+                            onOpenCart =
+                                if (completed) {
+                                    {
+                                        navController.navigate(Routes.CART) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                } else null,
                         )
-                }
-                if (BuildConfig.DEBUG) {
-                    composable(Routes.PAYMENT_PREVIEW) {
-                        PaymentPreviewScreen {
-                            if (!navController.popBackStack()) showRoot(Routes.PROFILE)
-                        }
-                    }
                 }
                 composable(Routes.PROFILE) {
                     if (!profileReady)
@@ -550,10 +675,6 @@ fun AppNavHost(
                                     else ProfileFormMode.ONBOARDING,
                                 )
                             },
-                            onPreviewPaymentClick =
-                                if (BuildConfig.DEBUG)
-                                    ({ navController.navigate(Routes.PAYMENT_PREVIEW) })
-                                else null,
                             onPersonalizationClick =
                                 if (personalizationViewModel != null)
                                     ({
@@ -586,7 +707,7 @@ fun AppNavHost(
                                         profileViewModel?.acceptServerProfile(it)
                                     }
                                 formViewModel.close()
-                                showRoot(Routes.PROFILE)
+                                if (!navController.popBackStack()) showRoot(Routes.PROFILE)
                             }
                             ProfileFormScreen(
                                 state = formState,
@@ -606,12 +727,19 @@ fun AppNavHost(
                                                 OnboardingStatus.COMPLETED
                                     ) {
                                         profileViewModel?.acceptServerProfile(saved)
+                                        val cameFromCart =
+                                            navController.previousBackStackEntry?.destination?.route ==
+                                                Routes.CART
                                         val destination =
                                             if (formState.mode == ProfileFormMode.ONBOARDING)
                                                 Routes.CATALOG
                                             else Routes.PROFILE
                                         formViewModel.close()
-                                        showRoot(destination)
+                                        if (cameFromCart && navController.popBackStack()) {
+                                            // Returned cleanly to Cart after completing profile.
+                                        } else {
+                                            showRoot(destination)
+                                        }
                                     }
                                 },
                             )
@@ -636,7 +764,7 @@ fun AppNavHost(
                             addressViewModel::deleteConfirmed,
                             addressViewModel::cancelDelete,
                             addressViewModel::reload,
-                            { showRoot(Routes.PROFILE) },
+                            { if (!navController.popBackStack()) showRoot(Routes.PROFILE) },
                         )
                 }
                 composable(Routes.ADDRESS_FORM) {

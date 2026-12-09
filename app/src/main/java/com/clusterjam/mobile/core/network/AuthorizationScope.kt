@@ -130,3 +130,43 @@ internal fun isProtectedPersonalizationRequest(request: Request, baseUrl: String
         else -> false
     }
 }
+
+internal fun isProtectedOrdersRequest(request: Request, baseUrl: String): Boolean {
+    val path = apiV1Suffix(request, baseUrl) ?: return false
+    val method = request.method
+    val resource = path.firstOrNull() ?: return false
+    return when (resource) {
+        "carts" ->
+            when {
+                path.size == 1 -> method == "POST"
+                !UUID_SEGMENT.matches(path[1]) -> false
+                path.size == 2 -> method == "GET"
+                path.size == 3 && path[2] == "items" -> method == "POST"
+                path.size == 3 && path[2] == "quotes" -> method == "POST"
+                path.size == 4 && path[2] == "items" && UUID_SEGMENT.matches(path[3]) ->
+                    method in setOf("GET", "PUT", "DELETE")
+                else -> false
+            }
+        "quotes" -> path.size == 2 && UUID_SEGMENT.matches(path[1]) && method == "GET"
+        "checkouts" -> path.size == 1 && method == "POST"
+        "orders" ->
+            when {
+                path.size < 2 || !UUID_SEGMENT.matches(path[1]) -> false
+                path.size == 2 -> method == "GET"
+                path.size == 3 && path[2] == "cancellation" -> method == "POST"
+                path.size == 3 && path[2] == "updates" -> method == "GET"
+                path.size == 5 &&
+                    path[2] == "lines" &&
+                    UUID_SEGMENT.matches(path[3]) &&
+                    path[4] == "previews" -> method == "GET"
+                path.size == 7 &&
+                    path[2] == "lines" &&
+                    UUID_SEGMENT.matches(path[3]) &&
+                    path[4] == "artifacts" &&
+                    UUID_SEGMENT.matches(path[5]) &&
+                    path[6] == "download" -> method == "GET"
+                else -> false
+            }
+        else -> false
+    }
+}

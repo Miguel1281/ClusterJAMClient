@@ -13,6 +13,12 @@ import com.clusterjam.mobile.features.auth.presentation.registration.Registratio
 import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepository
 import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailViewModel
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewModel
+import com.clusterjam.mobile.features.orders.domain.OrderHistoryStore
+import com.clusterjam.mobile.features.orders.domain.OrderUpdatesClient
+import com.clusterjam.mobile.features.orders.domain.OrdersRepository
+import com.clusterjam.mobile.features.orders.presentation.CartViewModel
+import com.clusterjam.mobile.features.orders.presentation.OrderDetailViewModel
+import com.clusterjam.mobile.features.orders.presentation.OrdersListViewModel
 import com.clusterjam.mobile.features.payments.domain.PaymentRepository
 import com.clusterjam.mobile.features.payments.presentation.PaymentViewModel
 import com.clusterjam.mobile.features.personalization.domain.*
@@ -31,8 +37,34 @@ class ViewModelFactories(
     private val personalizationRepository: PersonalizationRepository? = null,
     private val personalizationImageReader: PersonalizationImageReader? = null,
     private val onClearPersonalizationImages: () -> Unit = {},
+    private val ordersRepository: OrdersRepository? = null,
+    private val orderUpdatesClient: OrderUpdatesClient? = null,
+    private val orderHistoryStore: OrderHistoryStore? = null,
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+        if (modelClass == CartViewModel::class.java) {
+            @Suppress("UNCHECKED_CAST")
+            return CartViewModel(
+                requireNotNull(ordersRepository),
+                requireNotNull(personalizationRepository),
+                requireNotNull(profileRepository),
+                requireNotNull(orderHistoryStore),
+                repository,
+                extras.createSavedStateHandle(),
+            )
+                as T
+        }
+        if (modelClass == OrderDetailViewModel::class.java) {
+            @Suppress("UNCHECKED_CAST")
+            return OrderDetailViewModel(
+                requireNotNull(ordersRepository),
+                requireNotNull(orderUpdatesClient),
+                requireNotNull(orderHistoryStore),
+                repository,
+                extras.createSavedStateHandle(),
+            )
+                as T
+        }
         if (modelClass == PersonalizationViewModel::class.java) {
             @Suppress("UNCHECKED_CAST")
             return PersonalizationViewModel(
@@ -88,6 +120,29 @@ class ViewModelFactories(
                 AddressViewModel::class.java ->
                     AddressViewModel(
                         requireNotNull(profileRepository),
+                        repository,
+                        SavedStateHandle(),
+                    )
+                CartViewModel::class.java ->
+                    CartViewModel(
+                        requireNotNull(ordersRepository),
+                        requireNotNull(personalizationRepository),
+                        requireNotNull(profileRepository),
+                        requireNotNull(orderHistoryStore),
+                        repository,
+                        SavedStateHandle(),
+                    )
+                OrdersListViewModel::class.java ->
+                    OrdersListViewModel(
+                        requireNotNull(ordersRepository),
+                        requireNotNull(orderHistoryStore),
+                        repository,
+                    )
+                OrderDetailViewModel::class.java ->
+                    OrderDetailViewModel(
+                        requireNotNull(ordersRepository),
+                        requireNotNull(orderUpdatesClient),
+                        requireNotNull(orderHistoryStore),
                         repository,
                         SavedStateHandle(),
                     )

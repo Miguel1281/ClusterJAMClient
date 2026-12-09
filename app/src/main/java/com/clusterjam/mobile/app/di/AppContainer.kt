@@ -16,6 +16,13 @@ import com.clusterjam.mobile.features.auth.domain.repository.AuthRepository
 import com.clusterjam.mobile.features.catalog.data.remote.CatalogApiService
 import com.clusterjam.mobile.features.catalog.data.repository.CatalogRepositoryImpl
 import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepository
+import com.clusterjam.mobile.features.orders.data.OrderHistoryStoreImpl
+import com.clusterjam.mobile.features.orders.data.OrderUpdatesWebSocketClient
+import com.clusterjam.mobile.features.orders.data.OrdersApiService
+import com.clusterjam.mobile.features.orders.data.OrdersRepositoryImpl
+import com.clusterjam.mobile.features.orders.domain.OrderHistoryStore
+import com.clusterjam.mobile.features.orders.domain.OrderUpdatesClient
+import com.clusterjam.mobile.features.orders.domain.OrdersRepository
 import com.clusterjam.mobile.features.payments.data.PaymentApiService
 import com.clusterjam.mobile.features.payments.data.PaymentRepositoryImpl
 import com.clusterjam.mobile.features.payments.domain.PaymentRepository
@@ -68,6 +75,26 @@ class AppContainer(context: Context) {
             networkModule.paymentsRetrofit.create(PaymentApiService::class.java),
             sessionAccess,
         )
+    }
+
+    val ordersRepository: OrdersRepository by lazy {
+        OrdersRepositoryImpl(
+            networkModule.ordersRetrofit.create(OrdersApiService::class.java),
+            sessionAccess,
+            requireHttpsDownloads = !BuildConfig.DEBUG,
+        )
+    }
+
+    val orderUpdatesClient: OrderUpdatesClient by lazy {
+        OrderUpdatesWebSocketClient(
+            networkModule.ordersWebSocketClient,
+            sessionAccess,
+            BuildConfig.API_BASE_URL,
+        )
+    }
+
+    val orderHistoryStore: OrderHistoryStore by lazy {
+        OrderHistoryStoreImpl(applicationContext)
     }
 
     val personalizationRepository: PersonalizationRepository by lazy {
