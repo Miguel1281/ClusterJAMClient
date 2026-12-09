@@ -652,7 +652,15 @@ class PersonalizationViewModel(
         val id = context.designId ?: return
         if (!visible || context.dirty || context.uncertain || previewJob?.isActive == true) return
         val epoch = generation
-        _uiState.update { it.copy(previewChecking = true, notice = null) }
+        _uiState.update {
+            it.copy(
+                previewChecking = true,
+                notice =
+                    it.notice.takeUnless { notice ->
+                        notice == PersonalizationNotice.PREVIEW_PENDING
+                    },
+            )
+        }
         previewJob = viewModelScope.launch {
             repeat(previewAttempts) {
                 val result = repository.previews(id)
@@ -774,7 +782,7 @@ class PersonalizationViewModel(
     }
 
     suspend fun resolveArtwork(selection: DesignSelection): Result<SignedDesignImage> {
-        if (currentOwner() != owner)
+        if (owner == null || currentOwner() != owner)
             return Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
         selection.fileId?.let {
             return repository.fileImage(it)
@@ -788,11 +796,12 @@ class PersonalizationViewModel(
     }
 
     suspend fun resolvePrint(print: PrintArtwork) =
-        if (currentOwner() == owner) repository.printImage(print)
+        if (owner != null && currentOwner() == owner) repository.printImage(print)
         else Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
 
     suspend fun resolvePreview(designId: String, side: DesignSide, expectedId: String) =
-        if (currentOwner() == owner) repository.previewImage(designId, side, expectedId)
+        if (owner != null && currentOwner() == owner)
+            repository.previewImage(designId, side, expectedId)
         else Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
 
     private fun acceptDocument(context: Editor, document: SavedDesign) {

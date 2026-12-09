@@ -187,9 +187,22 @@ class PersonalizationApiContractTest {
                 base,
             )
         }
+        assertTrue(allowed("template-versions", "GET"))
+        assertTrue(allowed("template-versions/${Designs.templateId}", "GET"))
+        assertTrue(allowed("prints", "GET"))
+        assertTrue(allowed("prints/${Designs.printId}", "GET"))
+        assertTrue(allowed("designs", "GET"))
+        assertTrue(allowed("designs", "POST"))
+        assertTrue(allowed("designs/${Designs.designId}", "GET"))
         assertTrue(allowed("designs/${Designs.designId}", "PUT"))
-        assertTrue(allowed("files", "POST"))
+        assertTrue(allowed("designs/${Designs.designId}/copies", "POST"))
+        assertTrue(allowed("designs/${Designs.designId}/analyses", "POST"))
+        assertTrue(allowed("designs/${Designs.designId}/previews", "GET"))
         assertTrue(allowed("designs/${Designs.designId}/previews/FRONT/download-urls", "POST"))
+        assertTrue(allowed("designs/${Designs.designId}/previews/BACK/download-urls", "POST"))
+        assertTrue(allowed("files", "POST"))
+        assertTrue(allowed("files/${Designs.fileId}", "GET"))
+        assertTrue(allowed("files/${Designs.fileId}/download-urls", "POST"))
         assertTrue(
             allowed(
                 "prints/${Designs.printId}/versions/${Designs.printVersion}/thumbnail/download-urls",
@@ -197,13 +210,38 @@ class PersonalizationApiContractTest {
             ),
         )
         listOf(
-                "internal/designs/${Designs.designId}",
-                "admin/prints",
-                "designs/not-a-uuid",
-                "profiles/me",
-                "designs/${Designs.designId}/freezes",
+                "unknown" to "GET",
+                "template-versions" to "POST",
+                "template-versions/${Designs.templateId}" to "POST",
+                "template-versions/${Designs.templateId}/extra" to "GET",
+                "prints" to "POST",
+                "prints/${Designs.printId}" to "POST",
+                "prints/${Designs.printId}/versions/bad/thumbnail/download-urls" to "POST",
+                "prints/${Designs.printId}/other/${Designs.printVersion}/thumbnail/download-urls" to
+                    "POST",
+                "prints/${Designs.printId}/versions/${Designs.printVersion}/other/download-urls" to
+                    "POST",
+                "prints/${Designs.printId}/versions/${Designs.printVersion}/thumbnail/download-urls" to
+                    "GET",
+                "files" to "GET",
+                "files/${Designs.fileId}" to "POST",
+                "files/${Designs.fileId}/download-urls" to "GET",
+                "files/${Designs.fileId}/other" to "POST",
+                "designs/${Designs.designId}/copies" to "GET",
+                "designs/${Designs.designId}/previews" to "POST",
+                "designs/${Designs.designId}/previews/SIDE/download-urls" to "POST",
+                "designs/${Designs.designId}/previews/FRONT/download-urls" to "GET",
+                "designs/${Designs.designId}/other/FRONT/download-urls" to "POST",
+                "designs/${Designs.designId}/previews/FRONT/other" to "POST",
+                "other/${Designs.designId}" to "GET",
+                "internal/designs/${Designs.designId}" to "POST",
+                "admin/prints" to "POST",
+                "designs/not-a-uuid" to "POST",
+                "profiles/me" to "POST",
+                "designs/${Designs.designId}/freezes" to "POST",
             )
-            .forEach { assertFalse(allowed(it, "POST")) }
+            .forEach { (path, method) -> assertFalse(allowed(path, method)) }
+        assertFalse(allowed("", "GET"))
         assertFalse(allowed("designs/${Designs.designId}", host = "https://storage.example.com/"))
         assertFalse(allowed("designs/${Designs.designId}", "DELETE"))
     }
