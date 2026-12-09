@@ -13,6 +13,7 @@ import com.clusterjam.mobile.testutils.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -24,6 +25,7 @@ class PurchaseFlowViewModelTest {
     @get:Rule val mainDispatcherRule = MainDispatcherRule()
 
     private val userId = "11111111-1111-4111-8111-111111111111"
+    private val otherUserId = "11111111-1111-4111-8111-111111111112"
     private val cartId = "22222222-2222-4222-8222-222222222222"
     private val itemId = "33333333-3333-4333-8333-333333333333"
     private val variantId = "44444444-4444-4444-8444-444444444444"
@@ -33,18 +35,20 @@ class PurchaseFlowViewModelTest {
     private val orderId = "88888888-8888-4888-8888-888888888888"
     private val secondOrderId = "88888888-8888-4888-8888-888888888889"
     private val lineId = "99999999-9999-4999-8999-999999999999"
+    private val artifactId = "99999999-9999-4999-8999-999999999990"
     private val paymentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     private val addressId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    private val secondAddressId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc"
     private val revisionHex = "b".repeat(64)
-    private val now = 1_700_000_000_000L
+    private var currentNow = 1_700_000_000_000L
 
     @Test
-    fun cartToCheckoutReusesIdempotencyKeyOnRetry() = runTest {
+    fun cartToCheckoutReusesIdempotencyKeyOnRetryAndHandlesMutations() = runTest {
         val auth = authenticatedAuth()
-        val orders = FakeOrdersRepository(now)
+        val orders = FakeOrdersRepository()
         val personalization =
             FakePersonalizationRepository(userId, variantId, designId, revisionHex)
-        val profile = FakeProfileRepository(addressId)
+        val profile = FakeProfileRepository(addressId, secondAddressId)
 
         val vm =
             CartViewModel(
@@ -52,45 +56,148 @@ class PurchaseFlowViewModelTest {
                 personalizationRepository = personalization,
                 profileRepository = profile,
                 auth = auth,
-                nowMillis = { now },
+                nowMillis = { currentNow },
             )
         vm.onVisible()
         advanceUntilIdle()
         assertEquals(cartId, vm.uiState.value.cart?.cartId)
 
+        // Add with stale-version recovery retry
+        orders.failNextAddOnce = OrdersFailureReason.STALE_VERSION
         val added = vm.addDesignToCart(variantId, designId, 2)
         assertTrue(added.isSuccess)
         assertEquals(2, vm.uiState.value.cartBadgeCount)
+        assertEquals(CartNotice.ITEM_ADDED, vm.uiState.value.notice)
 
+        // Update item quantity
+        vm.updateItemQuantity(itemId, 4)
+        advanceUntilIdle()
+        assertEquals(4, vm.uiState.value.cartBadgeCount)
+        assertEquals(CartNotice.ITEM_UPDATED, vm.uiState.value.notice)
+
+        // Resolve design preview while authenticated
+        assertTrue(vm.resolveDesignPreview(designId, artifactId).isSuccess)
+
+        // Select shipping & change address
         vm.selectDeliveryMode(DeliveryMode.ENVIO)
         advanceUntilIdle()
         assertEquals(addressId, vm.uiState.value.selectedAddressId)
+        assertTrue(vm.uiState.value.selectedAddressSupported)
+        vm.selectAddress(secondAddressId)
+        assertEquals(secondAddressId, vm.uiState.value.selectedAddressId)
+        vm.selectAddress(addressId)
 
         vm.requestQuote()
         advanceUntilIdle()
         assertEquals(37_600L, vm.uiState.value.quote?.totalCents)
-        assertTrue(vm.uiState.value.canConfirmCheckout(now))
+        assertTrue(vm.uiState.value.canConfirmCheckout(currentNow))
 
-        // First checkout attempt fails transiently -> must keep exact Idempotency-Key for retry
+        // Transient 503 failure keeps Idempotency-Key
         orders.failNextCheckout = OrdersFailureReason.UNAVAILABLE
         vm.confirmCheckout()
         advanceUntilIdle()
         assertEquals(OrdersFailureReason.UNAVAILABLE, vm.uiState.value.error)
         assertEquals(1, orders.checkoutKeys.size)
 
-        // Retry reuses the same Idempotency-Key and succeeds
+        // Retry reuses exact Idempotency-Key and succeeds
         orders.failNextCheckout = null
         vm.confirmCheckout()
         advanceUntilIdle()
         assertEquals(2, orders.checkoutKeys.size)
         assertEquals(orders.checkoutKeys[0], orders.checkoutKeys[1])
         assertEquals(orderId, vm.uiState.value.completedCheckout?.orderId)
+        vm.consumeCompletedCheckout()
+        assertNull(vm.uiState.value.completedCheckout)
+
+        // Remove item via quantity <= 0
+        vm.addDesignToCart(variantId, designId, 1)
+        advanceUntilIdle()
+        vm.updateItemQuantity(itemId, 0)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.hasItems)
+        assertEquals(CartNotice.ITEM_REMOVED, vm.uiState.value.notice)
+        vm.clearFeedback()
+        assertNull(vm.uiState.value.notice)
+        vm.onHidden()
     }
 
     @Test
-    fun orderDetailReactsToWebSocketVersionUpdateAndEnablesPaymentHandoff() = runTest {
+    fun cartViewModelHandlesErrorsExpiredQuotesAndSessionChanges() = runTest {
         val auth = authenticatedAuth()
-        val orders = FakeOrdersRepository(now)
+        val orders = FakeOrdersRepository()
+        val personalization =
+            FakePersonalizationRepository(userId, variantId, designId, revisionHex)
+        val profile = FakeProfileRepository(addressId, secondAddressId)
+        val vm =
+            CartViewModel(
+                ordersRepository = orders,
+                personalizationRepository = personalization,
+                profileRepository = profile,
+                auth = auth,
+                nowMillis = { currentNow },
+            )
+        vm.onVisible()
+        advanceUntilIdle()
+        vm.addDesignToCart(variantId, designId, 1)
+        advanceUntilIdle()
+
+        // Address loading failure
+        profile.failAddresses = true
+        vm.selectDeliveryMode(DeliveryMode.ENVIO)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.addressesError)
+        profile.failAddresses = false
+        vm.selectDeliveryMode(DeliveryMode.RECOLECCION)
+
+        // Stale cart on quote triggers cart refresh
+        orders.failNextQuote = OrdersFailureReason.STALE_VERSION
+        vm.requestQuote()
+        advanceUntilIdle()
+        assertEquals(CartNotice.CART_REFRESHED, vm.uiState.value.notice)
+
+        // Successful quote then expire it before checkout
+        orders.failNextQuote = null
+        vm.requestQuote()
+        advanceUntilIdle()
+        currentNow += 400_000L
+        vm.confirmCheckout()
+        assertEquals(CartNotice.QUOTE_EXPIRED, vm.uiState.value.notice)
+        assertNull(vm.uiState.value.quote)
+
+        // Re-quote and fail checkout with PROFILE_INCOMPLETE and QUOTE_CHANGED
+        vm.requestQuote()
+        advanceUntilIdle()
+        orders.failNextCheckout = OrdersFailureReason.PROFILE_INCOMPLETE
+        vm.confirmCheckout()
+        advanceUntilIdle()
+        assertEquals(OrdersFailureReason.PROFILE_INCOMPLETE, vm.uiState.value.error)
+        assertNotNull(vm.uiState.value.quote)
+
+        orders.failNextCheckout = OrdersFailureReason.SHIPPING_ADDRESS_CHANGED
+        vm.confirmCheckout()
+        advanceUntilIdle()
+        assertEquals(OrdersFailureReason.SHIPPING_ADDRESS_CHANGED, vm.uiState.value.error)
+        assertNull(vm.uiState.value.quote)
+
+        // Session invalidation & user switch wipe private state
+        auth.states.value = SessionState.Checking
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.cart)
+        auth.states.value =
+            SessionState.Authenticated(
+                VerifiedIdentity(otherUserId, "other@example.com", AppRole.CLIENT),
+            )
+        advanceUntilIdle()
+        auth.states.value = SessionState.Unauthenticated
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.cart)
+        assertTrue(vm.resolveDesignPreview(designId, artifactId).isFailure)
+    }
+
+    @Test
+    fun orderDetailHandlesRealtimeUpdatesPollingCancellationPreviewsAndSessionChanges() = runTest {
+        val auth = authenticatedAuth()
+        val orders = FakeOrdersRepository()
         val updatesFlow = MutableSharedFlow<OrderUpdateNotice>(extraBufferCapacity = 4)
         val updatesClient =
             object : OrderUpdatesClient {
@@ -105,16 +212,29 @@ class PurchaseFlowViewModelTest {
                 ordersRepository = orders,
                 updatesClient = updatesClient,
                 auth = auth,
-                pollIntervalMillis = 60_000L,
-                maxPollAttempts = 1,
+                pollIntervalMillis = 50L,
+                maxPollAttempts = 3,
             )
+
+        // Invalid UUID returns NOT_FOUND immediately
+        vm.load("bad-uuid")
+        assertEquals(OrdersFailureReason.NOT_FOUND, vm.uiState.value.error)
+
+        // Valid load starts in RESERVANDO
         vm.load(orderId)
         vm.onVisible()
-        advanceUntilIdle()
-
+        advanceTimeBy(10L)
         assertTrue(vm.uiState.value.order!!.isReserving)
         assertFalse(vm.uiState.value.order!!.canPay)
 
+        // Polling picks up transition to ESPERANDO_PAGO with paymentId
+        orders.currentOrder =
+            sampleOrder(version = 1, step = OrderSagaStep.ESPERANDO_PAGO, paymentId = paymentId)
+        advanceTimeBy(100L)
+        assertTrue(vm.uiState.value.order!!.canPay)
+        assertEquals(paymentId, vm.uiState.value.order!!.paymentId)
+
+        // WebSocket version bump triggers authoritative refresh
         orders.currentOrder =
             sampleOrder(version = 2, step = OrderSagaStep.ESPERANDO_PAGO, paymentId = paymentId)
         updatesFlow.emit(
@@ -126,63 +246,277 @@ class PurchaseFlowViewModelTest {
             ),
         )
         advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.order!!.version)
 
-        val updated = vm.uiState.value.order!!
-        assertTrue(updated.canPay)
-        assertEquals(paymentId, updated.paymentId)
+        // Previews & download URL
+        vm.openLinePreviews(lineId)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.linePreviews?.previews?.size)
+        val download = vm.resolvePreviewDownload(lineId, artifactId)
+        assertTrue(download.isSuccess)
+        vm.closeLinePreviews()
+        assertNull(vm.uiState.value.previewDialogLineId)
 
+        // Stale ETag on cancel refreshes order
+        orders.failNextCancel = OrdersFailureReason.STALE_VERSION
+        vm.requestCancellation()
+        advanceUntilIdle()
+        assertEquals(OrderDetailNotice.VERSION_REFRESHED, vm.uiState.value.notice)
+
+        // Successful cancel
+        orders.failNextCancel = null
         vm.requestCancellation()
         advanceUntilIdle()
         assertTrue(vm.uiState.value.order!!.cancellationPending)
         assertEquals(OrderDetailNotice.CANCELLATION_REQUESTED, vm.uiState.value.notice)
+
+        // Session logout clears state
+        auth.states.value = SessionState.Unauthenticated
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.order)
+        assertTrue(vm.resolvePreviewDownload(lineId, artifactId).isFailure)
         vm.onHidden()
     }
 
     @Test
-    fun ordersListLoadsAllCustomerOrdersWithStatusFilterAndPagination() = runTest {
+    fun ordersListLoadsAllCustomerOrdersWithStatusFilterPaginationErrorsAndSessionReset() =
+        runTest {
+            val auth = authenticatedAuth()
+            val orders = FakeOrdersRepository()
+            orders.history =
+                listOf(
+                    OrderSummary(
+                        orderId = orderId,
+                        folio = "CJ-2026-0002",
+                        status = OrderStatus.CONFIRMADO,
+                        totalCents = 37_600L,
+                        currency = "MXN",
+                        createdAtMillis = currentNow,
+                        version = 3,
+                        productionPending = false,
+                    ),
+                    OrderSummary(
+                        orderId = secondOrderId,
+                        folio = "CJ-2026-0001",
+                        status = OrderStatus.ENTREGADO,
+                        totalCents = 27_600L,
+                        currency = "MXN",
+                        createdAtMillis = currentNow - 60_000L,
+                        version = 6,
+                        productionPending = false,
+                    ),
+                )
+
+            val vm = OrdersListViewModel(orders, auth, pageSize = 1)
+            vm.onVisible()
+            advanceUntilIdle()
+            assertEquals(1, vm.uiState.value.orders.size)
+            assertEquals("CJ-2026-0002", vm.uiState.value.orders.single().folio)
+            assertTrue(vm.uiState.value.hasMore)
+
+            // Pagination failure keeps existing items and sets error
+            orders.failNextList = OrdersFailureReason.NETWORK
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals(OrdersFailureReason.NETWORK, vm.uiState.value.error)
+            assertEquals(1, vm.uiState.value.orders.size)
+
+            // Pagination success appends next page
+            orders.failNextList = null
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals(2, vm.uiState.value.orders.size)
+            assertFalse(vm.uiState.value.hasMore)
+
+            // Status filter
+            vm.selectStatus(OrderStatus.ENTREGADO)
+            advanceUntilIdle()
+            assertEquals(OrderStatus.ENTREGADO, vm.uiState.value.selectedStatus)
+            assertEquals(1, vm.uiState.value.orders.size)
+            assertEquals(secondOrderId, vm.uiState.value.orders.single().orderId)
+
+            // Refresh failure
+            orders.failNextList = OrdersFailureReason.UNAVAILABLE
+            vm.refresh()
+            advanceUntilIdle()
+            assertEquals(OrdersFailureReason.UNAVAILABLE, vm.uiState.value.error)
+
+            // Session checking & logout clear list
+            orders.failNextList = null
+            auth.states.value = SessionState.Checking
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.orders.isEmpty())
+            auth.states.value = SessionState.Unauthenticated
+            advanceUntilIdle()
+            vm.onHidden()
+        }
+
+    @Test
+    fun cartViewModelCoversRefreshFailuresMutationErrorsAndAddressFallbacks() = runTest {
         val auth = authenticatedAuth()
-        val orders = FakeOrdersRepository(now)
-        orders.history =
-            listOf(
-                OrderSummary(
-                    orderId = orderId,
-                    folio = "CJ-2026-0002",
-                    status = OrderStatus.CONFIRMADO,
-                    totalCents = 37_600L,
-                    currency = "MXN",
-                    createdAtMillis = now,
-                    version = 3,
-                    productionPending = false,
-                ),
-                OrderSummary(
-                    orderId = secondOrderId,
-                    folio = "CJ-2026-0001",
-                    status = OrderStatus.ENTREGADO,
-                    totalCents = 27_600L,
-                    currency = "MXN",
-                    createdAtMillis = now - 60_000L,
-                    version = 6,
-                    productionPending = false,
-                ),
+        val ordersRepo = FakeOrdersRepository()
+        val profileRepo = FakeProfileRepository(addressId, secondAddressId)
+        val personalizationRepo =
+            FakePersonalizationRepository(userId, variantId, designId, revisionHex)
+        val vm =
+            CartViewModel(
+                ordersRepository = ordersRepo,
+                personalizationRepository = personalizationRepo,
+                profileRepository = profileRepo,
+                auth = auth,
+                nowMillis = { currentNow },
             )
 
-        val vm = OrdersListViewModel(orders, auth, pageSize = 1)
+        // OpenCart failure surfaces error
+        ordersRepo.failNextOpenCart = OrdersFailureReason.NETWORK
         vm.onVisible()
         advanceUntilIdle()
-        assertEquals(1, vm.uiState.value.orders.size)
-        assertEquals("CJ-2026-0002", vm.uiState.value.orders.single().folio)
-        assertTrue(vm.uiState.value.hasMore)
+        assertEquals(OrdersFailureReason.NETWORK, vm.uiState.value.error)
 
-        vm.loadMore()
+        // Recover and add item, create valid quote, then refresh keeps valid quote
+        ordersRepo.failNextOpenCart = null
+        vm.refresh()
         advanceUntilIdle()
-        assertEquals(2, vm.uiState.value.orders.size)
-        assertFalse(vm.uiState.value.hasMore)
+        assertTrue(vm.addDesignToCart(variantId, designId, 2).isSuccess)
+        advanceUntilIdle()
+        vm.requestQuote()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.quote)
+        vm.refresh()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.quote)
 
-        vm.selectStatus(OrderStatus.ENTREGADO)
+        // Update item failure & stale version failure
+        ordersRepo.failNextUpdate = OrdersFailureReason.STALE_VERSION
+        vm.updateItemQuantity(itemId, 3)
         advanceUntilIdle()
-        assertEquals(OrderStatus.ENTREGADO, vm.uiState.value.selectedStatus)
-        assertEquals(1, vm.uiState.value.orders.size)
-        assertEquals(secondOrderId, vm.uiState.value.orders.single().orderId)
+        assertEquals(OrdersFailureReason.STALE_VERSION, vm.uiState.value.error)
+        ordersRepo.failNextUpdate = null
+
+        // Remove item failure
+        ordersRepo.failNextRemove = OrdersFailureReason.NETWORK
+        vm.removeItem(itemId)
+        advanceUntilIdle()
+        assertEquals(OrdersFailureReason.NETWORK, vm.uiState.value.error)
+        ordersRepo.failNextRemove = null
+
+        // addDesignToCart non-stale failure
+        ordersRepo.failNextAddOnce = OrdersFailureReason.CONFLICT
+        val dup = vm.addDesignToCart(variantId, designId, 1)
+        assertTrue(dup.isFailure)
+        assertEquals(OrdersFailureReason.CONFLICT, vm.uiState.value.error)
+
+        // Non-default supported MX address fallback when default is unsupported US address
+        profileRepo.addresses =
+            listOf(
+                CustomerAddress(
+                    id = "addr-us-default",
+                    fields =
+                        AddressFields(
+                            label = "US",
+                            recipient = "Ana",
+                            street = "Main",
+                            exteriorNumber = "1",
+                            interiorNumber = null,
+                            neighborhood = "Center",
+                            municipality = "Austin",
+                            state = "TX",
+                            postalCode = "78701",
+                            country = "US",
+                            isDefault = true,
+                        ),
+                ),
+                CustomerAddress(
+                    id = "addr-mx-secondary",
+                    fields =
+                        AddressFields(
+                            label = "MX",
+                            recipient = "Ana",
+                            street = "Reforma",
+                            exteriorNumber = "10",
+                            interiorNumber = null,
+                            neighborhood = "Centro",
+                            municipality = "Cuauhtemoc",
+                            state = "CDMX",
+                            postalCode = "06000",
+                            country = "MX",
+                            isDefault = false,
+                        ),
+                ),
+            )
+        vm.selectDeliveryMode(DeliveryMode.ENVIO)
+        advanceUntilIdle()
+        assertEquals("addr-mx-secondary", vm.uiState.value.selectedAddressId)
+
+        // Only unsupported address -> falls back to first address
+        profileRepo.addresses = profileRepo.addresses.take(1)
+        vm.loadAddresses()
+        advanceUntilIdle()
+        assertEquals("addr-us-default", vm.uiState.value.selectedAddressId)
+    }
+
+    @Test
+    fun orderDetailViewModelCoversReloadFailuresAndSessionTransitions() = runTest {
+        val auth = authenticatedAuth()
+        val ordersRepo = FakeOrdersRepository()
+        val wsClient =
+            object : OrderUpdatesClient {
+                override fun observeOrder(orderId: String): Flow<OrderUpdateNotice> =
+                    MutableSharedFlow()
+            }
+        val vm = OrderDetailViewModel(ordersRepo, wsClient, auth)
+
+        // Visible before load -> load triggers refresh + realtime immediately
+        vm.onVisible()
+        ordersRepo.currentOrder =
+            sampleOrder(version = 1, step = OrderSagaStep.ESPERANDO_PAGO, paymentId = paymentId)
+        vm.load(orderId)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.order?.version)
+
+        // Reload same orderId refreshes cleanly
+        ordersRepo.currentOrder =
+            sampleOrder(version = 2, step = OrderSagaStep.ESPERANDO_PAGO, paymentId = paymentId)
+        vm.load(orderId)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.order?.version)
+
+        // Refresh failure surfaces error
+        ordersRepo.failNextGetOrder = OrdersFailureReason.NETWORK
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals(OrdersFailureReason.NETWORK, vm.uiState.value.error)
+        ordersRepo.failNextGetOrder = null
+
+        // Previews failure surfaces previewError
+        ordersRepo.failNextPreviews = OrdersFailureReason.UNAVAILABLE
+        vm.openLinePreviews(lineId)
+        advanceUntilIdle()
+        assertEquals(OrdersFailureReason.UNAVAILABLE, vm.uiState.value.previewError)
+        ordersRepo.failNextPreviews = null
+
+        // Session enters Checking -> resets loading and resolvePreviewDownload fails
+        auth.states.value = SessionState.Checking
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.loading)
+        assertTrue(vm.resolvePreviewDownload(lineId, artifactId).isFailure)
+
+        // Re-authenticates -> automatically reloads active order while visible
+        auth.states.value =
+            SessionState.Authenticated(
+                VerifiedIdentity(userId, "cliente@example.com", AppRole.CLIENT),
+            )
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.order?.version)
+
+        // AccessDenied closes state cleanly
+        auth.states.value =
+            SessionState.AccessDenied(
+                com.clusterjam.mobile.features.auth.domain.model.AuthFailure("FORBIDDEN"),
+            )
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.order)
+        vm.onHidden()
     }
 
     private fun authenticatedAuth(): FakeAuthRepository =
@@ -211,7 +545,7 @@ class PurchaseFlowViewModelTest {
             merchandiseCents = 27_600L,
             totalCents = 37_600L,
             currency = "MXN",
-            createdAtMillis = now,
+            createdAtMillis = currentNow,
             contact = OrderContact("Ana Lopez", "ana@example.com", "5512345678"),
             lines =
                 listOf(
@@ -239,10 +573,19 @@ class PurchaseFlowViewModelTest {
             etag = "\"o-$orderId-$version\"",
         )
 
-    private inner class FakeOrdersRepository(private val now: Long) : OrdersRepository {
+    private inner class FakeOrdersRepository : OrdersRepository {
         private var cartVersion = 0
         private var items = mutableListOf<CartItem>()
+        var failNextOpenCart: OrdersFailureReason? = null
+        var failNextAddOnce: OrdersFailureReason? = null
+        var failNextUpdate: OrdersFailureReason? = null
+        var failNextRemove: OrdersFailureReason? = null
+        var failNextQuote: OrdersFailureReason? = null
         var failNextCheckout: OrdersFailureReason? = null
+        var failNextCancel: OrdersFailureReason? = null
+        var failNextList: OrdersFailureReason? = null
+        var failNextGetOrder: OrdersFailureReason? = null
+        var failNextPreviews: OrdersFailureReason? = null
         val checkoutKeys = mutableListOf<String>()
         var history: List<OrderSummary> = emptyList()
         var currentOrder: OrderSnapshot =
@@ -257,7 +600,9 @@ class PurchaseFlowViewModelTest {
                 etag = "\"c-$cartId-$cartVersion\"",
             )
 
-        override suspend fun openCart(): Result<CartSnapshot> = Result.success(cartSnapshot())
+        override suspend fun openCart(): Result<CartSnapshot> =
+            failNextOpenCart?.let { Result.failure(OrdersFailure(it)) }
+                ?: Result.success(cartSnapshot())
 
         override suspend fun getCart(cartId: String): Result<CartSnapshot> =
             Result.success(cartSnapshot())
@@ -270,7 +615,12 @@ class PurchaseFlowViewModelTest {
             quantity: Int,
             designRevision: String,
         ): Result<CartSnapshot> {
+            failNextAddOnce?.let { reason ->
+                failNextAddOnce = null
+                return Result.failure(OrdersFailure(reason))
+            }
             cartVersion++
+            items.removeAll { it.itemId == itemId }
             items.add(CartItem(itemId, variantId, designId, quantity))
             return Result.success(cartSnapshot())
         }
@@ -284,6 +634,9 @@ class PurchaseFlowViewModelTest {
             quantity: Int,
             designRevision: String,
         ): Result<CartSnapshot> {
+            failNextUpdate?.let {
+                return Result.failure(OrdersFailure(it))
+            }
             cartVersion++
             items =
                 items
@@ -297,6 +650,9 @@ class PurchaseFlowViewModelTest {
             itemId: String,
             ifMatch: String,
         ): Result<CartSnapshot> {
+            failNextRemove?.let {
+                return Result.failure(OrdersFailure(it))
+            }
             cartVersion++
             items.removeAll { it.itemId == itemId }
             return Result.success(cartSnapshot())
@@ -308,6 +664,9 @@ class PurchaseFlowViewModelTest {
             deliveryMode: DeliveryMode,
             addressId: String?,
         ): Result<QuoteSnapshot> {
+            failNextQuote?.let {
+                return Result.failure(OrdersFailure(it))
+            }
             val shipping = if (deliveryMode == DeliveryMode.ENVIO) 10_000L else 0L
             val address =
                 if (deliveryMode == DeliveryMode.ENVIO && addressId != null) {
@@ -331,8 +690,8 @@ class PurchaseFlowViewModelTest {
                     cartId = cartId,
                     cartVersion = cartVersion,
                     state = QuoteState.VIGENTE,
-                    createdAtMillis = now,
-                    expiresAtMillis = now + 300_000L,
+                    createdAtMillis = currentNow,
+                    expiresAtMillis = currentNow + 300_000L,
                     merchandiseCents = 27_600L,
                     totalCents = 27_600L + shipping,
                     currency = "MXN",
@@ -383,6 +742,9 @@ class PurchaseFlowViewModelTest {
             page: Int,
             size: Int,
         ): Result<OrderHistoryPage> {
+            failNextList?.let {
+                return Result.failure(OrdersFailure(it))
+            }
             val filtered = if (status == null) history else history.filter { it.status == status }
             val start = (page * size).coerceAtMost(filtered.size)
             val end = (start + size).coerceAtMost(filtered.size)
@@ -396,11 +758,19 @@ class PurchaseFlowViewModelTest {
             )
         }
 
-        override suspend fun getOrder(orderId: String): Result<OrderSnapshot> =
-            if (orderId == this@PurchaseFlowViewModelTest.orderId) Result.success(currentOrder)
+        override suspend fun getOrder(orderId: String): Result<OrderSnapshot> {
+            failNextGetOrder?.let {
+                return Result.failure(OrdersFailure(it))
+            }
+            return if (orderId == this@PurchaseFlowViewModelTest.orderId)
+                Result.success(currentOrder)
             else Result.failure(OrdersFailure(OrdersFailureReason.NOT_FOUND))
+        }
 
         override suspend fun cancelOrder(orderId: String, ifMatch: String): Result<OrderSnapshot> {
+            failNextCancel?.let {
+                return Result.failure(OrdersFailure(it))
+            }
             currentOrder =
                 currentOrder.copy(
                     cancellationPending = true,
@@ -414,15 +784,41 @@ class PurchaseFlowViewModelTest {
         override suspend fun getOrderLinePreviews(
             orderId: String,
             lineId: String,
-        ): Result<OrderLinePreviews> =
-            Result.success(OrderLinePreviews(orderId, lineId, emptyList()))
+        ): Result<OrderLinePreviews> {
+            failNextPreviews?.let {
+                return Result.failure(OrdersFailure(it))
+            }
+            return Result.success(
+                OrderLinePreviews(
+                    orderId,
+                    lineId,
+                    listOf(
+                        OrderPreviewArtifact(
+                            artifactId = artifactId,
+                            face = OrderPreviewFace.FRENTE,
+                            mimeType = "image/png",
+                            widthPx = 500,
+                            heightPx = 650,
+                            sizeBytes = 12_345L,
+                        ),
+                    ),
+                ),
+            )
+        }
 
         override suspend fun getOrderPreviewDownload(
             orderId: String,
             lineId: String,
             artifactId: String,
         ): Result<OrderArtifactDownload> =
-            Result.failure(OrdersFailure(OrdersFailureReason.NOT_FOUND))
+            Result.success(
+                OrderArtifactDownload(
+                    artifactId = artifactId,
+                    downloadUrl =
+                        "https://storage.supabase.co/object/sign/previews/front.png?token=ok",
+                    expiresAtMillis = currentNow + 60_000L,
+                ),
+            )
     }
 
     private class FakePersonalizationRepository(
@@ -443,7 +839,7 @@ class PurchaseFlowViewModelTest {
                             status = DesignStatus.BORRADOR,
                             version = 1,
                             applications = emptyList(),
-                            frontPreviewId = null,
+                            frontPreviewId = "99999999-9999-4999-8999-999999999990",
                             backPreviewId = null,
                         ),
                     etag = "\"$revisionHex\"",
@@ -484,37 +880,67 @@ class PurchaseFlowViewModelTest {
             Result.failure<DesignPreviews>(UnsupportedOperationException())
 
         override suspend fun previewImage(id: String, side: DesignSide, expectedFileId: String) =
-            Result.failure<SignedDesignImage>(UnsupportedOperationException())
+            Result.success(
+                SignedDesignImage(
+                    expectedFileId,
+                    "https://storage.supabase.co/object/sign/previews/front.png?token=ok",
+                    2_000_000_000_000L,
+                ),
+            )
 
         override suspend fun analyze(id: String) =
             Result.failure<DesignAnalysis>(UnsupportedOperationException())
     }
 
-    private class FakeProfileRepository(private val addressId: String) : ProfileRepository {
-        private val address =
-            CustomerAddress(
-                id = addressId,
-                fields =
-                    AddressFields(
-                        label = "Casa",
-                        recipient = "Ana Lopez",
-                        street = "Reforma",
-                        exteriorNumber = "120",
-                        interiorNumber = null,
-                        neighborhood = "Centro",
-                        municipality = "Cuauhtemoc",
-                        state = "CDMX",
-                        postalCode = "06000",
-                        country = "MX",
-                        isDefault = true,
-                    ),
+    private class FakeProfileRepository(
+        private val addressId: String,
+        private val secondAddressId: String,
+    ) : ProfileRepository {
+        var failAddresses = false
+        var addresses =
+            listOf(
+                CustomerAddress(
+                    id = addressId,
+                    fields =
+                        AddressFields(
+                            label = "Casa",
+                            recipient = "Ana Lopez",
+                            street = "Reforma",
+                            exteriorNumber = "120",
+                            interiorNumber = null,
+                            neighborhood = "Centro",
+                            municipality = "Cuauhtemoc",
+                            state = "CDMX",
+                            postalCode = "06000",
+                            country = "MX",
+                            isDefault = true,
+                        ),
+                ),
+                CustomerAddress(
+                    id = secondAddressId,
+                    fields =
+                        AddressFields(
+                            label = "Oficina",
+                            recipient = "Ana Lopez",
+                            street = "Insurgentes",
+                            exteriorNumber = "45",
+                            interiorNumber = "3A",
+                            neighborhood = "Roma",
+                            municipality = "Cuauhtemoc",
+                            state = "CDMX",
+                            postalCode = "06700",
+                            country = "MX",
+                            isDefault = false,
+                        ),
+                ),
             )
 
         override suspend fun getMyAddresses(): Result<AddressBookSnapshot> =
-            Result.success(AddressBookSnapshot(listOf(address), "\"rev-1\""))
+            if (failAddresses) Result.failure(ProfileFailure("SERVICE_UNAVAILABLE", 503))
+            else Result.success(AddressBookSnapshot(addresses, "\"rev-1\""))
 
         override suspend fun getMyAddress(id: String) =
-            Result.success(AddressSnapshot(address, "\"rev-1\""))
+            Result.success(AddressSnapshot(addresses.first(), "\"rev-1\""))
 
         override suspend fun createMyAddress(fields: AddressFields, revision: String) =
             Result.failure<AddressSnapshot>(UnsupportedOperationException())
