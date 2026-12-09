@@ -57,6 +57,70 @@ class NetworkHardeningTest {
                 baseUrl,
             ),
         )
+
+        val secondId = "22222222-2222-4222-8222-222222222222"
+        val thirdId = "33333333-3333-4333-8333-333333333333"
+        assertTrue(isProtectedOrdersRequest(request("POST", "api/v1/carts"), baseUrl))
+        assertTrue(isProtectedOrdersRequest(request("GET", "api/v1/carts/$productId"), baseUrl))
+        assertTrue(
+            isProtectedOrdersRequest(request("POST", "api/v1/carts/$productId/items"), baseUrl),
+        )
+        assertTrue(
+            isProtectedOrdersRequest(
+                request("PUT", "api/v1/carts/$productId/items/$secondId"),
+                baseUrl,
+            ),
+        )
+        assertTrue(
+            isProtectedOrdersRequest(
+                request("DELETE", "api/v1/carts/$productId/items/$secondId"),
+                baseUrl,
+            ),
+        )
+        assertTrue(
+            isProtectedOrdersRequest(request("POST", "api/v1/carts/$productId/quotes"), baseUrl),
+        )
+        assertTrue(isProtectedOrdersRequest(request("GET", "api/v1/quotes/$productId"), baseUrl))
+        assertTrue(isProtectedOrdersRequest(request("POST", "api/v1/checkouts"), baseUrl))
+        assertTrue(isProtectedOrdersRequest(request("GET", "api/v1/orders/$productId"), baseUrl))
+        assertTrue(
+            isProtectedOrdersRequest(
+                request("POST", "api/v1/orders/$productId/cancellation"),
+                baseUrl,
+            ),
+        )
+        assertTrue(
+            isProtectedOrdersRequest(request("GET", "api/v1/orders/$productId/updates"), baseUrl),
+        )
+        assertTrue(
+            isProtectedOrdersRequest(
+                request("GET", "api/v1/orders/$productId/lines/$secondId/previews"),
+                baseUrl,
+            ),
+        )
+        assertTrue(
+            isProtectedOrdersRequest(
+                request(
+                    "GET",
+                    "api/v1/orders/$productId/lines/$secondId/artifacts/$thirdId/download",
+                ),
+                baseUrl,
+            ),
+        )
+        assertFalse(isProtectedOrdersRequest(request("GET", "api/v1/admin/orders"), baseUrl))
+        assertFalse(
+            isProtectedOrdersRequest(request("GET", "api/v1/admin/orders/$productId"), baseUrl),
+        )
+        assertFalse(
+            isProtectedOrdersRequest(
+                request("PATCH", "api/v1/admin/orders/$productId/status"),
+                baseUrl,
+            ),
+        )
+        assertFalse(isProtectedOrdersRequest(request("GET", "api/v1/orders/not-a-uuid"), baseUrl))
+        assertFalse(
+            isProtectedOrdersRequest(request("DELETE", "api/v1/orders/$productId"), baseUrl),
+        )
     }
 
     @Test
@@ -103,7 +167,7 @@ class NetworkHardeningTest {
     }
 
     private fun request(method: String, relativePath: String): Request {
-        val body = if (method == "POST") "".toRequestBody(null) else null
+        val body = if (method in setOf("POST", "PUT", "PATCH")) "".toRequestBody(null) else null
         return Request.Builder().url("$baseUrl$relativePath").method(method, body).build()
     }
 }

@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="nav_cart">Carrito</string>
+    <string name="nav_orders">Pedidos</string>
+
+    <!-- Personalization to Cart handoff -->
+    <string name="design_add_to_cart">Agregar al carrito</string>
+    <string name="design_adding_to_cart">Agregando al carrito…</string>
+    <string name="design_quantity_label">Cantidad</string>
+    <string name="design_added_to_cart">Diseño agregado al carrito.</string>
+    <string name="design_go_to_cart">Ir al carrito</string>
+    <string name="design_cart_duplicate">Este diseño ya está en tu carrito. Puedes ajustar su cantidad ahí.</string>
+    <string name="design_cart_not_ready">Espera a que las vistas previas estén listas para agregar al carrito.</string>
+
+    <!-- Cart & Quote & Checkout -->
+    <string name="cart_title">Tu carrito</string>
+    <string name="cart_subtitle">Revisa tus prendas personalizadas y cotiza tu pedido.</string>
+    <string name="cart_loading">Cargando tu carrito…</string>
+    <string name="cart_empty_title">Tu carrito está vacío</string>
+    <string name="cart_empty_body">Personaliza una prenda del catálogo y agrégala aquí para comenzar tu compra.</string>
+    <string name="cart_explore_catalog">Explorar catálogo</string>
+    <string name="cart_items_section">Prendas configuradas</string>
+    <string name="cart_item_title">Diseño #%1$s</string>
+    <string name="cart_item_version">Versión %1$d</string>
+    <string name="cart_item_decrease">Disminuir cantidad</string>
+    <string name="cart_item_increase">Aumentar cantidad</string>
+    <string name="cart_item_remove">Eliminar del carrito</string>
+    <string name="cart_item_quantity">Cantidad: %1$d</string>
+    <string name="cart_item_base_price">Base: %1$s</string>
+    <string name="cart_item_custom_price">Personalización: %1$s</string>
+    <string name="cart_refresh">Actualizar carrito</string>
+
+    <!-- Delivery & Quote -->
+    <string name="cart_delivery_section">Modalidad de entrega</string>
+    <string name="cart_delivery_pickup">Recolección en tienda</string>
+    <string name="cart_delivery_pickup_desc">Sin costo adicional. Te avisaremos cuando esté listo.</string>
+    <string name="cart_delivery_shipping">Envío a domicilio</string>
+    <string name="cart_delivery_shipping_desc">Tarifa cotizada por el servidor a una dirección en México.</string>
+    <string name="cart_addresses_loading">Cargando tus direcciones…</string>
+    <string name="cart_addresses_empty">No tienes direcciones guardadas.</string>
+    <string name="cart_addresses_manage">Administrar direcciones</string>
+    <string name="cart_addresses_retry">Reintentar direcciones</string>
+    <string name="cart_address_unsupported">Solo se admiten direcciones en México (MX) con código postal de 5 dígitos.</string>
+    <string name="cart_address_default">Predeterminada</string>
+    <string name="cart_quote_section">Cotización del servidor</string>
+    <string name="cart_quote_action">Calcular cotización</string>
+    <string name="cart_quote_requote">Recotizar pedido</string>
+    <string name="cart_quote_loading">Calculando precios y disponibilidad…</string>
+    <string name="cart_quote_hint">La cotización congela el precio final en MXN durante 5 minutos antes de confirmar tu compra.</string>
+    <string name="cart_quote_valid">Vigente · expira en %1$s</string>
+    <string name="cart_quote_expired">Cotización expirada · calcula una nueva para continuar</string>
+    <string name="cart_quote_merchandise">Prendas</string>
+    <string name="cart_quote_shipping">Envío</string>
+    <string name="cart_quote_shipping_free">Gratis</string>
+    <string name="cart_quote_total">Total a pagar</string>
+    <string name="cart_checkout_action">Confirmar pedido · %1$s</string>
+    <string name="cart_checkout_loading">Creando tu pedido…</string>
+    <string name="cart_checkout_complete_profile">Completar perfil</string>
+
+    <!-- Cart Notices -->
+    <string name="cart_notice_added">Prenda agregada al carrito.</string>
+    <string name="cart_notice_updated">Cantidad actualizada. Recotiza antes de confirmar.</string>
+    <string name="cart_notice_removed">Prenda eliminada del carrito.</string>
+    <string name="cart_notice_quote_ready">Cotización lista. Revisa el total y confirma tu pedido.</string>
+    <string name="cart_notice_quote_expired">La cotización expiró. Calcula una nueva cotización.</string>
+    <string name="cart_notice_refreshed">El carrito cambió y se actualizó con la versión vigente.</string>
+
+    <!-- Orders List -->
+    <string name="orders_title">Mis pedidos</string>
+    <string name="orders_subtitle">Sigue tus compras, paga pedidos pendientes y consulta envíos.</string>
+    <string name="orders_loading">Actualizando tus pedidos…</string>
+    <string name="orders_refresh">Actualizar</string>
+    <string name="orders_empty_title">Aún no tienes pedidos registrados aquí</string>
+    <string name="orders_empty_body">Cuando confirmes una compra aparecerá en esta lista. También puedes consultar cualquier pedido propio con su ID.</string>
+    <string name="orders_lookup_title">Buscar pedido por ID</string>
+    <string name="orders_lookup_label">ID del pedido (UUID)</string>
+    <string name="orders_lookup_placeholder">xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</string>
+    <string name="orders_lookup_action">Buscar pedido</string>
+    <string name="orders_lookup_invalid">Ingresa un identificador UUID válido.</string>
+    <string name="orders_lookup_not_found">No encontramos un pedido tuyo con ese identificador.</string>
+    <string name="orders_card_pay_ready">Listo para pagar</string>
+    <string name="orders_card_unavailable">Sin conexión temporal · toca para reintentar</string>
+
+    <!-- Order Detail & Tracking -->
+    <string name="order_detail_title">Detalle del pedido</string>
+    <string name="order_detail_back">Volver</string>
+    <string name="order_detail_loading">Cargando información del pedido…</string>
+    <string name="order_detail_refresh">Actualizar estado</string>
+    <string name="order_detail_folio">Folio %1$s</string>
+    <string name="order_detail_total_label">TOTAL DEL PEDIDO</string>
+    <string name="order_detail_pay_now">Pagar ahora · %1$s</string>
+    <string name="order_detail_reserving_title">Reservando tus prendas…</string>
+    <string name="order_detail_reserving_body">Estamos validando existencia en inventario y preparando el cobro. Esta pantalla se actualiza automáticamente.</string>
+    <string name="order_detail_ready_to_pay_title">Reserva lista · Completa tu pago</string>
+    <string name="order_detail_ready_to_pay_body">Tus prendas están reservadas. Continúa al pago seguro con Stripe para confirmar tu pedido.</string>
+    <string name="order_detail_confirming_title">Confirmando tu compra…</string>
+    <string name="order_detail_confirming_body">Recibimos evidencia de tu pago y estamos cerrando la confirmación definitiva del pedido.</string>
+    <string name="order_detail_compensating_title">Cancelación en proceso…</string>
+    <string name="order_detail_compensating_body">Estamos liberando la reserva de inventario y gestionando la cancelación o reembolso correspondiente.</string>
+    <string name="order_detail_production_pending">Solicitud de producción en curso…</string>
+    <string name="order_detail_progress_section">Seguimiento</string>
+    <string name="order_detail_lines_section">Prendas del pedido</string>
+    <string name="order_detail_line_meta">%1$s · %2$s · Talla %3$s</string>
+    <string name="order_detail_line_qty">Cantidad: %1$d</string>
+    <string name="order_detail_view_previews">Ver diseño aprobado</string>
+    <string name="order_detail_delivery_section">Entrega</string>
+    <string name="order_detail_shipment_section">Seguimiento de envío</string>
+    <string name="order_detail_carrier">Paquetería: %1$s</string>
+    <string name="order_detail_tracking">Guía: %1$s</string>
+    <string name="order_detail_contact_section">Contacto registrado</string>
+    <string name="order_detail_summary_section">Resumen de montos</string>
+    <string name="order_detail_cancel_action">Cancelar pedido</string>
+    <string name="order_detail_canceling">Solicitando cancelación…</string>
+    <string name="order_detail_cancel_title">¿Cancelar este pedido?</string>
+    <string name="order_detail_cancel_body">Si el pedido aún no entra a producción se liberará el inventario reservado y, si ya se realizó un cobro, se tramitará un reembolso completo automáticamente.</string>
+    <string name="order_detail_cancel_confirm">Sí, cancelar pedido</string>
+    <string name="order_detail_cancel_keep">Conservar pedido</string>
+    <string name="order_detail_notice_cancel_requested">Solicitud de cancelación aceptada. Actualizaremos el estado cuando concluya.</string>
+    <string name="order_detail_notice_refreshed">El pedido se actualizó con su versión más reciente.</string>
+
+    <!-- Approved Previews Dialog -->
+    <string name="order_previews_title">Diseño aprobado del pedido</string>
+    <string name="order_previews_loading">Cargando vistas previas…</string>
+    <string name="order_previews_empty">No hay vistas previas disponibles para esta prenda.</string>
+    <string name="order_previews_front">Frente</string>
+    <string name="order_previews_back">Espalda</string>
+    <string name="order_previews_close">Cerrar</string>
+
+    <!-- Commercial & Payment & Shipment Status Labels -->
+    <string name="order_status_pending_payment">Pendiente de pago</string>
+    <string name="order_status_confirmed">Confirmado</string>
+    <string name="order_status_production">En producción</string>
+    <string name="order_status_ready_pickup">Listo para recoger</string>
+    <string name="order_status_ready_shipping">Listo para envío</string>
+    <string name="order_status_delivered">Entregado</string>
+    <string name="order_status_canceled">Cancelado</string>
+
+    <string name="order_payment_pending">Pago pendiente</string>
+    <string name="order_payment_paid">Pagado</string>
+    <string name="order_payment_refunded">Reembolsado</string>
+    <string name="order_payment_canceled">Pago cancelado</string>
+    <string name="order_payment_failed">Pago fallido</string>
+
+    <string name="order_shipment_pending">Pendiente de despacho</string>
+    <string name="order_shipment_dispatched">Enviado con paquetería</string>
+    <string name="order_shipment_delivered">Entregado en destino</string>
+
+    <!-- Orders Errors -->
+    <string name="orders_error_network">No se pudo conectar. Verifica tu conexión e intenta de nuevo.</string>
+    <string name="orders_error_session">Tu sesión expiró. Inicia sesión nuevamente.</string>
+    <string name="orders_error_not_found">El recurso solicitado no existe o ya no está disponible.</string>
+    <string name="orders_error_stale">La información cambió recientemente. Actualizamos el estado para que puedas continuar.</string>
+    <string name="orders_error_conflict">La operación entra en conflicto con el estado actual (prenda duplicada, sin existencia o cambio de estado).</string>
+    <string name="orders_error_profile_incomplete">Completa tus datos de contacto en tu perfil antes de confirmar la compra.</string>
+    <string name="orders_error_quote_unavailable">La cotización expiró o ya fue utilizada. Calcula una nueva cotización.</string>
+    <string name="orders_error_quote_changed">El carrito o los precios cambiaron. Calcula una nueva cotización.</string>
+    <string name="orders_error_design_not_ready">El diseño aún no está listo o cambió. Revisa sus vistas previas antes de continuar.</string>
+    <string name="orders_error_shipping_unavailable">El envío a domicilio no está disponible temporalmente. Puedes continuar con recolección en tienda.</string>
+    <string name="orders_error_shipping_unsupported">La dirección seleccionada no es válida para envío. Debe estar en México (MX) con código postal de 5 dígitos.</string>
+    <string name="orders_error_shipping_changed">La dirección seleccionada cambió. Revisa tu dirección y vuelve a cotizar.</string>
+    <string name="orders_error_shipping_invalid">Selecciona una dirección válida para envío a domicilio.</string>
+    <string name="orders_error_validation">Revisa los datos seleccionados e intenta nuevamente.</string>
+    <string name="orders_error_unavailable">El servicio de pedidos no está disponible temporalmente. Intenta en unos momentos.</string>
+</resources>

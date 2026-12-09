@@ -575,6 +575,42 @@ class AuthRepositoryImpl(
         }
     }
 
+    override suspend fun openWebSocket(
+        client: okhttp3.OkHttpClient,
+        request: (String) -> okhttp3.Request,
+        listener: okhttp3.WebSocketListener,
+    ): Result<okhttp3.WebSocket> {
+        val expected = generation.get()
+        return capture {
+            val snapshot = sessionMutex.withLock {
+                ensureCurrent(expected)
+                when (val state = _sessionState.value) {
+                    is SessionState.Authenticated -> Unit
+                    is SessionState.AccessDenied -> throw state.failure
+                    is SessionState.RecoverableError -> throw state.failure
+                    else -> throw AuthFailure("IDENTITY_NOT_VERIFIED")
+                }
+                var session = requireSession(expected)
+                val renewed = session.needsRenewal(nowMillis())
+                if (renewed) {
+                    session = renewLocked(session, expected)
+                    session = verifyCustomerRoleAfterRenewalLocked(session, expected)
+                }
+                SessionSnapshot(session, renewed)
+            }
+            val authorization = "Bearer ${snapshot.session.accessToken}"
+            val http = request(authorization)
+            require(
+                isProtectedApiRequest(http, apiBaseUrl) &&
+                    http.header("Authorization") == authorization,
+            ) {
+                "SessionAccess requires a protected operation of the configured API."
+            }
+            ensureCurrent(expected)
+            client.newWebSocket(http, listener)
+        }
+    }
+
     private data class SessionSnapshot(val session: AuthSession, val renewed: Boolean)
 
     private fun sameTokens(left: AuthSession, right: AuthSession) =

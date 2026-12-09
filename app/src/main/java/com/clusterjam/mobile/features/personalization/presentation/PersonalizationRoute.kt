@@ -10,6 +10,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import com.clusterjam.mobile.R
+import kotlinx.coroutines.launch
 
 @Composable
 fun PersonalizationRoute(
@@ -18,9 +19,16 @@ fun PersonalizationRoute(
     onBack: () -> Unit,
     onCatalog: () -> Unit,
     onPickPhoto: () -> Unit,
+    onAddToCart: (suspend (variantId: String, designId: String, quantity: Int) -> Result<Unit>)? =
+        null,
+    onOpenCart: (() -> Unit)? = null,
 ) {
     val state by model.uiState.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var cartAdding by remember { mutableStateOf(false) }
+    var cartFeedbackRes by remember(state.saved?.id) { mutableStateOf<Int?>(null) }
+    var cartFeedbackIsError by remember(state.saved?.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(model, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -38,7 +46,8 @@ fun PersonalizationRoute(
         }
     }
     fun guarded(action: () -> Unit) {
-        if (state.dirty || state.uncertain || state.busy) confirm = action else action()
+        if (state.dirty || state.uncertain || state.busy || cartAdding) confirm = action
+        else action()
     }
     fun back() = guarded {
         if (state.editor) model.openLibrary()
@@ -73,6 +82,55 @@ fun PersonalizationRoute(
             copy = model::copyDesign,
             analyze = model::analyze,
             previews = model::checkPreviews,
+            addToCart =
+                if (onAddToCart != null) {
+                    { variantId, designId, quantity ->
+                        if (!cartAdding) {
+                            cartAdding = true
+                            cartFeedbackRes = null
+                            cartFeedbackIsError = false
+                            scope.launch {
+                                val result = onAddToCart(variantId, designId, quantity)
+                                cartAdding = false
+                                result.fold(
+                                    onSuccess = {
+                                        model.close()
+                                        onOpenCart?.invoke()
+                                    },
+                                    onFailure = { error ->
+                                        val reason =
+                                            (error
+                                                    as?
+                                                    com.clusterjam.mobile.features.orders.domain.OrdersFailure)
+                                                ?.reason
+                                        cartFeedbackIsError = true
+                                        cartFeedbackRes =
+                                            when (reason) {
+                                                com.clusterjam.mobile.features.orders.domain
+                                                    .OrdersFailureReason
+                                                    .CONFLICT -> R.string.design_cart_duplicate
+                                                com.clusterjam.mobile.features.orders.domain
+                                                    .OrdersFailureReason
+                                                    .DESIGN_NOT_READY ->
+                                                    R.string.design_cart_not_ready
+                                                com.clusterjam.mobile.features.orders.domain
+                                                    .OrdersFailureReason
+                                                    .NETWORK -> R.string.orders_error_network
+                                                else -> R.string.orders_error_unavailable
+                                            }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                } else null,
+            openCart =
+                if (onOpenCart != null) {
+                    {
+                        model.close()
+                        onOpenCart()
+                    }
+                } else null,
         ),
         DesignImages(
             imageLoader,
@@ -80,6 +138,9 @@ fun PersonalizationRoute(
             model::resolvePrint,
             model::resolvePreview,
         ),
+        cartAdding = cartAdding,
+        cartFeedbackRes = cartFeedbackRes,
+        cartFeedbackIsError = cartFeedbackIsError,
     )
     confirm?.let { action ->
         AlertDialog(

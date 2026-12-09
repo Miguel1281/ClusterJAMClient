@@ -54,10 +54,54 @@ class NetworkModule {
         )
     }
 
+    val ordersRetrofit: Retrofit by lazy {
+        createRetrofit(
+            BuildConfig.API_BASE_URL,
+            logRequests = false,
+            protectedRequest = { isProtectedOrdersRequest(it, BuildConfig.API_BASE_URL) },
+        )
+    }
+
+    val ordersWebSocketClient: OkHttpClient by lazy {
+        createOrdersWebSocketClient(BuildConfig.API_BASE_URL)
+    }
+
     val imageOkHttpClient: OkHttpClient by lazy {
         createImageOkHttpClient(requireHttps = true, logRequests = BuildConfig.DEBUG)
     }
 }
+
+internal fun createOrdersWebSocketClient(baseUrl: String): OkHttpClient =
+    OkHttpClient.Builder()
+        .retryOnConnectionFailure(false)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .pingInterval(30, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            if (
+                request.header("Authorization") == null ||
+                    !isProtectedOrdersRequest(request, baseUrl) ||
+                    request.url.encodedQuery != null
+            ) {
+                throw IOException("Orders WebSocket requires an authorized order updates route.")
+            }
+            chain.proceed(request)
+        }
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            if (
+                request.header("Authorization") == null ||
+                    !isProtectedOrdersRequest(request, baseUrl) ||
+                    request.url.encodedQuery != null
+            ) {
+                throw IOException("Orders WebSocket requires an authorized order updates route.")
+            }
+            chain.proceed(request)
+        }
+        .build()
 
 internal fun createImageOkHttpClient(
     requireHttps: Boolean = true,

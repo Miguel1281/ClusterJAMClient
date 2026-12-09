@@ -49,4 +49,14 @@ data class PersonalizationUiState(
 
     val canSave: Boolean
         get() = editable && (selections.isNotEmpty() || saved != null) && (dirty || saved == null)
+
+    val readyForCart: Boolean
+        get() =
+            saved != null &&
+                !busy &&
+                !loading &&
+                !dirty &&
+                !conflict &&
+                !uncertain &&
+                (frozen || previews?.ready == true)
 }
