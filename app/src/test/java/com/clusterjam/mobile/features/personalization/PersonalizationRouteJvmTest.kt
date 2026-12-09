@@ -10,6 +10,8 @@ import coil.ImageLoader
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.features.auth.domain.model.*
+import com.clusterjam.mobile.features.orders.domain.OrdersFailure
+import com.clusterjam.mobile.features.orders.domain.OrdersFailureReason
 import com.clusterjam.mobile.features.personalization.domain.*
 import com.clusterjam.mobile.features.personalization.presentation.*
 import com.clusterjam.mobile.testutils.FakeAuthRepository
@@ -52,6 +54,8 @@ class PersonalizationRouteJvmTest {
         back: () -> Unit = {},
         catalog: () -> Unit = {},
         photo: () -> Unit = {},
+        onAddToCart: (suspend (String, String, Int) -> Result<Unit>)? = null,
+        onOpenCart: (() -> Unit)? = null,
     ) {
         val client =
             OkHttpClient.Builder()
@@ -69,7 +73,15 @@ class PersonalizationRouteJvmTest {
         compose.setContent {
             ClusterJAMClientTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    PersonalizationRoute(vm, loader, back, catalog, photo)
+                    PersonalizationRoute(
+                        vm,
+                        loader,
+                        back,
+                        catalog,
+                        photo,
+                        onAddToCart = onAddToCart,
+                        onOpenCart = onOpenCart,
+                    )
                 }
             }
         }
@@ -137,5 +149,60 @@ class PersonalizationRouteJvmTest {
         click(R.string.design_start)
         assertTrue(catalog)
         assertFalse(vm.resumable(Designs.owner))
+    }
+
+    @Test
+    fun addToCartMapsOrderErrorsAndNavigatesToCartOnSuccessOrOpenCart() {
+        val repo = DesignRepositoryFake()
+        val vm = model(repo)
+        vm.openLibrary()
+        var nextResult: Result<Unit> = Result.failure(OrdersFailure(OrdersFailureReason.CONFLICT))
+        var openedCart = 0
+        show(
+            vm,
+            onAddToCart = { _, _, _ -> nextResult },
+            onOpenCart = { openedCart++ },
+        )
+        compose.onNodeWithTag("designCard").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { vm.checkPreviews() }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("addDesignToCart").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(label(R.string.design_cart_duplicate)).assertExists()
+
+        nextResult = Result.failure(OrdersFailure(OrdersFailureReason.DESIGN_NOT_READY))
+        compose.onNodeWithTag("addDesignToCart").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(label(R.string.design_cart_not_ready)).assertExists()
+
+        nextResult = Result.failure(OrdersFailure(OrdersFailureReason.NETWORK))
+        compose.onNodeWithTag("addDesignToCart").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(label(R.string.orders_error_network)).assertExists()
+
+        nextResult = Result.failure(OrdersFailure(OrdersFailureReason.UNAVAILABLE))
+        compose.onNodeWithTag("addDesignToCart").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(label(R.string.orders_error_unavailable)).assertExists()
+
+        nextResult = Result.success(Unit)
+        compose.onNodeWithTag("addDesignToCart").performClick()
+        compose.waitForIdle()
+        assertEquals(1, openedCart)
+
+        // Open library again, trigger duplicate feedback, and verify direct "Ir al carrito" action
+        vm.openLibrary()
+        compose.waitForIdle()
+        compose.onNodeWithTag("designCard").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { vm.checkPreviews() }
+        compose.waitForIdle()
+        nextResult = Result.failure(OrdersFailure(OrdersFailureReason.CONFLICT))
+        compose.onNodeWithTag("addDesignToCart").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(label(R.string.design_go_to_cart)).performClick()
+        assertEquals(2, openedCart)
     }
 }
