@@ -90,3 +90,43 @@ internal fun isProtectedPaymentsRequest(request: Request, baseUrl: String): Bool
         UUID_SEGMENT.matches(suffix[1]) &&
         (suffix.size == 2 || suffix[2] == "client-secret")
 }
+
+internal fun isProtectedPersonalizationRequest(request: Request, baseUrl: String): Boolean {
+    val path = apiV1Suffix(request, baseUrl) ?: return false
+    val method = request.method
+    val resource = path.firstOrNull() ?: return false
+    if (path.size == 1)
+        return when (resource) {
+            "template-versions",
+            "prints" -> method == "GET"
+            "designs" -> method in setOf("GET", "POST")
+            "files" -> method == "POST"
+            else -> false
+        }
+    if (!UUID_SEGMENT.matches(path[1])) return false
+    return when (resource) {
+        "template-versions" -> path.size == 2 && method == "GET"
+        "prints" ->
+            (path.size == 2 && method == "GET") ||
+                (path.size == 6 &&
+                    path[2] == "versions" &&
+                    UUID_SEGMENT.matches(path[3]) &&
+                    path.takeLast(2) == listOf("thumbnail", "download-urls") &&
+                    method == "POST")
+        "files" ->
+            (path.size == 2 && method == "GET") ||
+                (path.size == 3 && path[2] == "download-urls" && method == "POST")
+        "designs" ->
+            when {
+                path.size == 2 -> method in setOf("GET", "PUT")
+                path.size == 3 && path[2] in setOf("copies", "analyses") -> method == "POST"
+                path.size == 3 && path[2] == "previews" -> method == "GET"
+                path.size == 5 &&
+                    path[2] == "previews" &&
+                    path[3] in setOf("FRONT", "BACK") &&
+                    path[4] == "download-urls" -> method == "POST"
+                else -> false
+            }
+        else -> false
+    }
+}

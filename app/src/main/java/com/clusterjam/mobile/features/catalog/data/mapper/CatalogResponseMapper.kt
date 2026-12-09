@@ -1,5 +1,6 @@
 package com.clusterjam.mobile.features.catalog.data.mapper
 
+import com.clusterjam.mobile.core.network.IsoInstantParser
 import com.clusterjam.mobile.features.catalog.data.remote.dto.CatalogCardDto
 import com.clusterjam.mobile.features.catalog.data.remote.dto.CatalogColorDto
 import com.clusterjam.mobile.features.catalog.data.remote.dto.CatalogPageCardDto
