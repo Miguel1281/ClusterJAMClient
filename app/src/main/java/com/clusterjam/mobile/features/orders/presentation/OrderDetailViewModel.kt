@@ -17,7 +17,6 @@ import kotlinx.coroutines.launch
 class OrderDetailViewModel(
     private val ordersRepository: OrdersRepository,
     private val updatesClient: OrderUpdatesClient,
-    private val orderHistoryStore: OrderHistoryStore,
     private val auth: AuthRepository,
     private val savedState: SavedStateHandle = SavedStateHandle(),
     private val pollIntervalMillis: Long = 3_000L,
@@ -136,7 +135,7 @@ class OrderDetailViewModel(
             if (!isCurrent(epoch, verified)) return@launch
             result.fold(
                 onSuccess = { snapshot ->
-                    acceptSnapshot(snapshot, verified)
+                    acceptSnapshot(snapshot)
                 },
                 onFailure = { error ->
                     _uiState.update {
@@ -165,7 +164,7 @@ class OrderDetailViewModel(
                 val updated =
                     ordersRepository.cancelOrder(current.orderId, current.etag).getOrThrow()
                 if (!isCurrent(epoch, verified)) return@launch
-                acceptSnapshot(updated, verified, notice = OrderDetailNotice.CANCELLATION_REQUESTED)
+                acceptSnapshot(updated, notice = OrderDetailNotice.CANCELLATION_REQUESTED)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -177,7 +176,6 @@ class OrderDetailViewModel(
                     if (fresh != null && isCurrent(epoch, verified)) {
                         acceptSnapshot(
                             fresh,
-                            verified,
                             notice = OrderDetailNotice.VERSION_REFRESHED,
                         )
                     }
@@ -252,17 +250,8 @@ class OrderDetailViewModel(
 
     private fun acceptSnapshot(
         snapshot: OrderSnapshot,
-        verified: String,
         notice: OrderDetailNotice? = null,
     ) {
-        orderHistoryStore.record(
-            verified,
-            TrackedOrderRef(
-                orderId = snapshot.orderId,
-                folio = snapshot.folio,
-                addedAtMillis = snapshot.createdAtMillis,
-            ),
-        )
         _uiState.update {
             it.copy(
                 loading = false,
@@ -319,7 +308,7 @@ class OrderDetailViewModel(
                     return@launch
                 }
                 if (current == null || latest.version >= current.version) {
-                    acceptSnapshot(latest, verified)
+                    acceptSnapshot(latest)
                     if (!latest.isTransitional) return@launch
                 }
             }

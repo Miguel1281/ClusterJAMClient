@@ -6,9 +6,6 @@ import com.clusterjam.mobile.features.auth.domain.model.SessionState
 import com.clusterjam.mobile.features.auth.domain.repository.AuthRepository
 import com.clusterjam.mobile.features.orders.domain.*
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -16,8 +13,8 @@ import kotlinx.coroutines.launch
 
 class OrdersListViewModel(
     private val ordersRepository: OrdersRepository,
-    private val orderHistoryStore: OrderHistoryStore,
     private val auth: AuthRepository,
+    private val pageSize: Int = DEFAULT_PAGE_SIZE,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(OrdersListUiState())
     val uiState = _uiState.asStateFlow()
@@ -26,7 +23,6 @@ class OrdersListViewModel(
     private var visible = false
     private var generation = 0L
     private var loadJob: Job? = null
-    private var lookupJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -46,7 +42,6 @@ class OrdersListViewModel(
                     else -> {
                         generation++
                         loadJob?.cancel()
-                        lookupJob?.cancel()
                         _uiState.value = OrdersListUiState()
                     }
                 }
@@ -67,121 +62,60 @@ class OrdersListViewModel(
         loadJob?.cancel()
     }
 
+    fun selectStatus(status: OrderStatus?) {
+        if (_uiState.value.selectedStatus == status && _uiState.value.error == null) return
+        _uiState.update {
+            it.copy(
+                selectedStatus = status,
+                orders = emptyList(),
+                page = 0,
+                total = 0L,
+                hasMore = false,
+                error = null,
+            )
+        }
+        refresh()
+    }
+
     fun refresh() {
         val verified = currentOwner() ?: return
         owner = verified
         loadJob?.cancel()
         val epoch = ++generation
-        val refs = orderHistoryStore.list(verified)
-        if (refs.isEmpty()) {
-            _uiState.update {
-                it.copy(loading = false, refreshing = false, items = emptyList())
-            }
-            return
-        }
-        val existingById = _uiState.value.items.associateBy { it.ref.orderId }
+        val filter = _uiState.value.selectedStatus
         _uiState.update { state ->
             state.copy(
-                loading = state.items.isEmpty(),
-                refreshing = state.items.isNotEmpty(),
-                items =
-                    refs.map { ref ->
-                        existingById[ref.orderId] ?: OrdersListItem(ref = ref)
-                    },
+                loading = state.orders.isEmpty(),
+                refreshing = state.orders.isNotEmpty(),
+                loadingMore = false,
+                error = null,
             )
         }
         loadJob = viewModelScope.launch {
-            val loaded = coroutineScope {
-                refs
-                    .map { ref ->
-                        async {
-                            val result = ordersRepository.getOrder(ref.orderId)
-                            result.fold(
-                                onSuccess = { snapshot ->
-                                    val updatedRef =
-                                        ref.copy(
-                                            folio = snapshot.folio,
-                                            addedAtMillis = snapshot.createdAtMillis,
-                                        )
-                                    orderHistoryStore.record(verified, updatedRef)
-                                    OrdersListItem(ref = updatedRef, snapshot = snapshot)
-                                },
-                                onFailure = { error ->
-                                    val reason = (error as? OrdersFailure)?.reason
-                                    if (reason == OrdersFailureReason.NOT_FOUND) {
-                                        null
-                                    } else {
-                                        OrdersListItem(
-                                            ref = ref,
-                                            snapshot = existingById[ref.orderId]?.snapshot,
-                                            loadFailed = true,
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    .awaitAll()
-                    .filterNotNull()
-            }
-            if (!isCurrent(epoch, verified)) return@launch
-            _uiState.update {
-                it.copy(
-                    loading = false,
-                    refreshing = false,
-                    items = loaded.sortedByDescending { item -> item.ref.addedAtMillis },
-                )
-            }
-        }
-    }
-
-    fun changeLookupInput(value: String) {
-        _uiState.update { it.copy(lookupInput = value, lookupError = null) }
-    }
-
-    fun lookupOrder() {
-        val verified = currentOwner() ?: return
-        val raw = _uiState.value.lookupInput.trim().lowercase()
-        if (!isValidOrderUuid(raw)) {
-            _uiState.update { it.copy(lookupError = OrdersFailureReason.VALIDATION) }
-            return
-        }
-        lookupJob?.cancel()
-        val epoch = generation
-        _uiState.update { it.copy(lookupBusy = true, lookupError = null) }
-        lookupJob = viewModelScope.launch {
-            val result = ordersRepository.getOrder(raw)
+            val result = ordersRepository.listOrders(status = filter, page = 0, size = pageSize)
             if (!isCurrent(epoch, verified)) return@launch
             result.fold(
-                onSuccess = { snapshot ->
-                    val ref =
-                        TrackedOrderRef(
-                            orderId = snapshot.orderId,
-                            folio = snapshot.folio,
-                            addedAtMillis = snapshot.createdAtMillis,
-                        )
-                    orderHistoryStore.record(verified, ref)
-                    _uiState.update { state ->
-                        val others =
-                            state.items.filterNot {
-                                it.ref.orderId.equals(snapshot.orderId, ignoreCase = true)
-                            }
-                        state.copy(
-                            lookupInput = "",
-                            lookupBusy = false,
-                            lookupError = null,
-                            items =
-                                (listOf(OrdersListItem(ref = ref, snapshot = snapshot)) + others)
-                                    .sortedByDescending { it.ref.addedAtMillis },
-                            openedOrderId = snapshot.orderId,
+                onSuccess = { page ->
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            refreshing = false,
+                            loadingMore = false,
+                            orders = page.orders,
+                            page = page.page,
+                            total = page.total,
+                            hasMore = page.hasMore && page.orders.isNotEmpty(),
+                            error = null,
                         )
                     }
                 },
                 onFailure = { error ->
                     _uiState.update {
                         it.copy(
-                            lookupBusy = false,
-                            lookupError =
+                            loading = false,
+                            refreshing = false,
+                            loadingMore = false,
+                            error =
                                 (error as? OrdersFailure)?.reason
                                     ?: OrdersFailureReason.UNAVAILABLE,
                         )
@@ -191,14 +125,51 @@ class OrdersListViewModel(
         }
     }
 
-    fun consumeOpenedOrder() {
-        _uiState.update { it.copy(openedOrderId = null) }
+    fun loadMore() {
+        val state = _uiState.value
+        val verified = currentOwner() ?: return
+        if (state.loading || state.refreshing || state.loadingMore || !state.hasMore) return
+        owner = verified
+        loadJob?.cancel()
+        val epoch = ++generation
+        val nextPage = state.page + 1
+        val filter = state.selectedStatus
+        _uiState.update { it.copy(loadingMore = true, error = null) }
+        loadJob = viewModelScope.launch {
+            val result =
+                ordersRepository.listOrders(status = filter, page = nextPage, size = pageSize)
+            if (!isCurrent(epoch, verified)) return@launch
+            result.fold(
+                onSuccess = { page ->
+                    _uiState.update { current ->
+                        val merged = (current.orders + page.orders).distinctBy { it.orderId }
+                        current.copy(
+                            loadingMore = false,
+                            orders = merged,
+                            page = page.page,
+                            total = page.total,
+                            hasMore = page.hasMore && page.orders.isNotEmpty(),
+                            error = null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            loadingMore = false,
+                            error =
+                                (error as? OrdersFailure)?.reason
+                                    ?: OrdersFailureReason.UNAVAILABLE,
+                        )
+                    }
+                },
+            )
+        }
     }
 
     private fun reset() {
         generation++
         loadJob?.cancel()
-        lookupJob?.cancel()
         _uiState.value = OrdersListUiState()
     }
 
@@ -207,4 +178,8 @@ class OrdersListViewModel(
 
     private fun isCurrent(epoch: Long, verified: String): Boolean =
         generation == epoch && owner == verified && currentOwner() == verified
+
+    companion object {
+        private const val DEFAULT_PAGE_SIZE = 20
+    }
 }

@@ -67,19 +67,17 @@
 
     <!-- Orders List -->
     <string name="orders_title">Mis pedidos</string>
-    <string name="orders_subtitle">Sigue tus compras, paga pedidos pendientes y consulta envíos.</string>
+    <string name="orders_subtitle">Consulta todos tus pedidos, paga los pendientes y sigue tus envíos.</string>
     <string name="orders_loading">Actualizando tus pedidos…</string>
     <string name="orders_refresh">Actualizar</string>
-    <string name="orders_empty_title">Aún no tienes pedidos registrados aquí</string>
-    <string name="orders_empty_body">Cuando confirmes una compra aparecerá en esta lista. También puedes consultar cualquier pedido propio con su ID.</string>
-    <string name="orders_lookup_title">Buscar pedido por ID</string>
-    <string name="orders_lookup_label">ID del pedido (UUID)</string>
-    <string name="orders_lookup_placeholder">xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</string>
-    <string name="orders_lookup_action">Buscar pedido</string>
-    <string name="orders_lookup_invalid">Ingresa un identificador UUID válido.</string>
-    <string name="orders_lookup_not_found">No encontramos un pedido tuyo con ese identificador.</string>
-    <string name="orders_card_pay_ready">Listo para pagar</string>
-    <string name="orders_card_unavailable">Sin conexión temporal · toca para reintentar</string>
+    <string name="orders_filter_all">Todos</string>
+    <string name="orders_filter_clear">Ver todos los pedidos</string>
+    <string name="orders_load_more">Cargar más pedidos</string>
+    <string name="orders_empty_title">Aún no tienes pedidos</string>
+    <string name="orders_empty_body">Cuando confirmes una compra aparecerá aquí junto con su seguimiento en tiempo real.</string>
+    <string name="orders_empty_filtered_title">Sin pedidos en este estado</string>
+    <string name="orders_empty_filtered_body">No encontramos pedidos con el filtro seleccionado.</string>
+    <string name="orders_card_production_pending">Producción solicitada</string>
 
     <!-- Order Detail & Tracking -->
     <string name="order_detail_title">Detalle del pedido</string>
@@ -130,6 +128,7 @@
     <string name="order_status_pending_payment">Pendiente de pago</string>
     <string name="order_status_confirmed">Confirmado</string>
     <string name="order_status_production">En producción</string>
+    <string name="order_status_ready">Listo</string>
     <string name="order_status_ready_pickup">Listo para recoger</string>
     <string name="order_status_ready_shipping">Listo para envío</string>
     <string name="order_status_delivered">Entregado</string>

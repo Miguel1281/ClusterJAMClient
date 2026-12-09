@@ -252,11 +252,26 @@ data class OrderUpdateNotice(
     val orderUrl: String,
 )
 
-data class TrackedOrderRef(
+data class OrderSummary(
     val orderId: String,
-    val folio: String?,
-    val addedAtMillis: Long,
+    val folio: String,
+    val status: OrderStatus,
+    val totalCents: Long,
+    val currency: String,
+    val createdAtMillis: Long,
+    val version: Int,
+    val productionPending: Boolean,
 )
+
+data class OrderHistoryPage(
+    val orders: List<OrderSummary>,
+    val page: Int,
+    val size: Int,
+    val total: Long,
+) {
+    val hasMore: Boolean
+        get() = (page + 1L) * size < total
+}
 
 enum class OrdersFailureReason {
     NETWORK,
@@ -326,6 +341,12 @@ interface OrdersRepository {
         idempotencyKey: String,
     ): Result<CheckoutReceipt>
 
+    suspend fun listOrders(
+        status: OrderStatus? = null,
+        page: Int = 0,
+        size: Int = 20,
+    ): Result<OrderHistoryPage>
+
     suspend fun getOrder(orderId: String): Result<OrderSnapshot>
 
     suspend fun cancelOrder(
@@ -347,14 +368,6 @@ interface OrdersRepository {
 
 interface OrderUpdatesClient {
     fun observeOrder(orderId: String): Flow<OrderUpdateNotice>
-}
-
-interface OrderHistoryStore {
-    fun list(userId: String): List<TrackedOrderRef>
-
-    fun record(userId: String, ref: TrackedOrderRef)
-
-    fun clear(userId: String)
 }
 
 private val DESIGN_REVISION_HEX = Regex("^[0-9a-f]{64}$")

@@ -21,18 +21,14 @@ data class OrderDetailUiState(
     val previewError: OrdersFailureReason? = null,
 )
 
-data class OrdersListItem(
-    val ref: TrackedOrderRef,
-    val snapshot: OrderSnapshot? = null,
-    val loadFailed: Boolean = false,
-)
-
 data class OrdersListUiState(
     val loading: Boolean = false,
     val refreshing: Boolean = false,
-    val items: List<OrdersListItem> = emptyList(),
-    val lookupInput: String = "",
-    val lookupBusy: Boolean = false,
-    val lookupError: OrdersFailureReason? = null,
-    val openedOrderId: String? = null,
+    val loadingMore: Boolean = false,
+    val selectedStatus: OrderStatus? = null,
+    val orders: List<OrderSummary> = emptyList(),
+    val page: Int = 0,
+    val total: Long = 0L,
+    val hasMore: Boolean = false,
+    val error: OrdersFailureReason? = null,
 )

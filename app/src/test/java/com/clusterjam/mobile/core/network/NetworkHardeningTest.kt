@@ -82,6 +82,14 @@ class NetworkHardeningTest {
         )
         assertTrue(isProtectedOrdersRequest(request("GET", "api/v1/quotes/$productId"), baseUrl))
         assertTrue(isProtectedOrdersRequest(request("POST", "api/v1/checkouts"), baseUrl))
+        assertTrue(isProtectedOrdersRequest(request("GET", "api/v1/orders"), baseUrl))
+        assertTrue(
+            isProtectedOrdersRequest(
+                request("GET", "api/v1/orders?status=CONFIRMADO&page=0&size=20"),
+                baseUrl,
+            ),
+        )
+        assertFalse(isProtectedOrdersRequest(request("POST", "api/v1/orders"), baseUrl))
         assertTrue(isProtectedOrdersRequest(request("GET", "api/v1/orders/$productId"), baseUrl))
         assertTrue(
             isProtectedOrdersRequest(

@@ -13,7 +13,6 @@ import com.clusterjam.mobile.features.auth.presentation.registration.Registratio
 import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepository
 import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailViewModel
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewModel
-import com.clusterjam.mobile.features.orders.domain.OrderHistoryStore
 import com.clusterjam.mobile.features.orders.domain.OrderUpdatesClient
 import com.clusterjam.mobile.features.orders.domain.OrdersRepository
 import com.clusterjam.mobile.features.orders.presentation.CartViewModel
@@ -39,7 +38,6 @@ class ViewModelFactories(
     private val onClearPersonalizationImages: () -> Unit = {},
     private val ordersRepository: OrdersRepository? = null,
     private val orderUpdatesClient: OrderUpdatesClient? = null,
-    private val orderHistoryStore: OrderHistoryStore? = null,
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
         if (modelClass == CartViewModel::class.java) {
@@ -48,7 +46,6 @@ class ViewModelFactories(
                 requireNotNull(ordersRepository),
                 requireNotNull(personalizationRepository),
                 requireNotNull(profileRepository),
-                requireNotNull(orderHistoryStore),
                 repository,
                 extras.createSavedStateHandle(),
             )
@@ -59,7 +56,6 @@ class ViewModelFactories(
             return OrderDetailViewModel(
                 requireNotNull(ordersRepository),
                 requireNotNull(orderUpdatesClient),
-                requireNotNull(orderHistoryStore),
                 repository,
                 extras.createSavedStateHandle(),
             )
@@ -128,21 +124,18 @@ class ViewModelFactories(
                         requireNotNull(ordersRepository),
                         requireNotNull(personalizationRepository),
                         requireNotNull(profileRepository),
-                        requireNotNull(orderHistoryStore),
                         repository,
                         SavedStateHandle(),
                     )
                 OrdersListViewModel::class.java ->
                     OrdersListViewModel(
                         requireNotNull(ordersRepository),
-                        requireNotNull(orderHistoryStore),
                         repository,
                     )
                 OrderDetailViewModel::class.java ->
                     OrderDetailViewModel(
                         requireNotNull(ordersRepository),
                         requireNotNull(orderUpdatesClient),
-                        requireNotNull(orderHistoryStore),
                         repository,
                         SavedStateHandle(),
                     )

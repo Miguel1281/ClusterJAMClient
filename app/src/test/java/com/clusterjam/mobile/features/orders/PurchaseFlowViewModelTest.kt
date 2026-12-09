@@ -31,6 +31,7 @@ class PurchaseFlowViewModelTest {
     private val productId = "66666666-6666-4666-8666-666666666666"
     private val quoteId = "77777777-7777-4777-8777-777777777777"
     private val orderId = "88888888-8888-4888-8888-888888888888"
+    private val secondOrderId = "88888888-8888-4888-8888-888888888889"
     private val lineId = "99999999-9999-4999-8999-999999999999"
     private val paymentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     private val addressId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
@@ -38,9 +39,8 @@ class PurchaseFlowViewModelTest {
     private val now = 1_700_000_000_000L
 
     @Test
-    fun cartToCheckoutReusesIdempotencyKeyOnRetryAndRecordsTrackedOrder() = runTest {
+    fun cartToCheckoutReusesIdempotencyKeyOnRetry() = runTest {
         val auth = authenticatedAuth()
-        val history = MemoryOrderHistoryStore()
         val orders = FakeOrdersRepository(now)
         val personalization =
             FakePersonalizationRepository(userId, variantId, designId, revisionHex)
@@ -51,7 +51,6 @@ class PurchaseFlowViewModelTest {
                 ordersRepository = orders,
                 personalizationRepository = personalization,
                 profileRepository = profile,
-                orderHistoryStore = history,
                 auth = auth,
                 nowMillis = { now },
             )
@@ -86,14 +85,11 @@ class PurchaseFlowViewModelTest {
         assertEquals(2, orders.checkoutKeys.size)
         assertEquals(orders.checkoutKeys[0], orders.checkoutKeys[1])
         assertEquals(orderId, vm.uiState.value.completedCheckout?.orderId)
-        assertEquals(1, history.list(userId).size)
-        assertEquals(orderId, history.list(userId).single().orderId)
     }
 
     @Test
     fun orderDetailReactsToWebSocketVersionUpdateAndEnablesPaymentHandoff() = runTest {
         val auth = authenticatedAuth()
-        val history = MemoryOrderHistoryStore()
         val orders = FakeOrdersRepository(now)
         val updatesFlow = MutableSharedFlow<OrderUpdateNotice>(extraBufferCapacity = 4)
         val updatesClient =
@@ -101,7 +97,6 @@ class PurchaseFlowViewModelTest {
                 override fun observeOrder(orderId: String): Flow<OrderUpdateNotice> = updatesFlow
             }
 
-        // Initial order is still RESERVANDO without paymentId
         orders.currentOrder =
             sampleOrder(version = 0, step = OrderSagaStep.RESERVANDO, paymentId = null)
 
@@ -109,7 +104,6 @@ class PurchaseFlowViewModelTest {
             OrderDetailViewModel(
                 ordersRepository = orders,
                 updatesClient = updatesClient,
-                orderHistoryStore = history,
                 auth = auth,
                 pollIntervalMillis = 60_000L,
                 maxPollAttempts = 1,
@@ -121,7 +115,6 @@ class PurchaseFlowViewModelTest {
         assertTrue(vm.uiState.value.order!!.isReserving)
         assertFalse(vm.uiState.value.order!!.canPay)
 
-        // Backend transitions to ESPERANDO_PAGO with paymentId and emits WebSocket notice
         orders.currentOrder =
             sampleOrder(version = 2, step = OrderSagaStep.ESPERANDO_PAGO, paymentId = paymentId)
         updatesFlow.emit(
@@ -138,7 +131,6 @@ class PurchaseFlowViewModelTest {
         assertTrue(updated.canPay)
         assertEquals(paymentId, updated.paymentId)
 
-        // Customer cancels before production
         vm.requestCancellation()
         advanceUntilIdle()
         assertTrue(vm.uiState.value.order!!.cancellationPending)
@@ -147,28 +139,50 @@ class PurchaseFlowViewModelTest {
     }
 
     @Test
-    fun ordersListRefreshesTrackedOrdersAndValidatesLookupUuid() = runTest {
+    fun ordersListLoadsAllCustomerOrdersWithStatusFilterAndPagination() = runTest {
         val auth = authenticatedAuth()
-        val history = MemoryOrderHistoryStore()
         val orders = FakeOrdersRepository(now)
-        orders.currentOrder =
-            sampleOrder(version = 2, step = OrderSagaStep.ESPERANDO_PAGO, paymentId = paymentId)
+        orders.history =
+            listOf(
+                OrderSummary(
+                    orderId = orderId,
+                    folio = "CJ-2026-0002",
+                    status = OrderStatus.CONFIRMADO,
+                    totalCents = 37_600L,
+                    currency = "MXN",
+                    createdAtMillis = now,
+                    version = 3,
+                    productionPending = false,
+                ),
+                OrderSummary(
+                    orderId = secondOrderId,
+                    folio = "CJ-2026-0001",
+                    status = OrderStatus.ENTREGADO,
+                    totalCents = 27_600L,
+                    currency = "MXN",
+                    createdAtMillis = now - 60_000L,
+                    version = 6,
+                    productionPending = false,
+                ),
+            )
 
-        val vm = OrdersListViewModel(orders, history, auth)
+        val vm = OrdersListViewModel(orders, auth, pageSize = 1)
         vm.onVisible()
         advanceUntilIdle()
-        assertTrue(vm.uiState.value.items.isEmpty())
+        assertEquals(1, vm.uiState.value.orders.size)
+        assertEquals("CJ-2026-0002", vm.uiState.value.orders.single().folio)
+        assertTrue(vm.uiState.value.hasMore)
 
-        vm.changeLookupInput("not-a-uuid")
-        vm.lookupOrder()
-        assertEquals(OrdersFailureReason.VALIDATION, vm.uiState.value.lookupError)
-
-        vm.changeLookupInput(orderId)
-        vm.lookupOrder()
+        vm.loadMore()
         advanceUntilIdle()
-        assertEquals(orderId, vm.uiState.value.openedOrderId)
-        assertEquals(1, vm.uiState.value.items.size)
-        assertEquals(1, history.list(userId).size)
+        assertEquals(2, vm.uiState.value.orders.size)
+        assertFalse(vm.uiState.value.hasMore)
+
+        vm.selectStatus(OrderStatus.ENTREGADO)
+        advanceUntilIdle()
+        assertEquals(OrderStatus.ENTREGADO, vm.uiState.value.selectedStatus)
+        assertEquals(1, vm.uiState.value.orders.size)
+        assertEquals(secondOrderId, vm.uiState.value.orders.single().orderId)
     }
 
     private fun authenticatedAuth(): FakeAuthRepository =
@@ -225,28 +239,12 @@ class PurchaseFlowViewModelTest {
             etag = "\"o-$orderId-$version\"",
         )
 
-    private class MemoryOrderHistoryStore : OrderHistoryStore {
-        private val entries = mutableMapOf<String, MutableList<TrackedOrderRef>>()
-
-        override fun list(userId: String): List<TrackedOrderRef> =
-            entries[userId.lowercase()].orEmpty()
-
-        override fun record(userId: String, ref: TrackedOrderRef) {
-            val list = entries.getOrPut(userId.lowercase()) { mutableListOf() }
-            list.removeAll { it.orderId == ref.orderId }
-            list.add(0, ref)
-        }
-
-        override fun clear(userId: String) {
-            entries.remove(userId.lowercase())
-        }
-    }
-
     private inner class FakeOrdersRepository(private val now: Long) : OrdersRepository {
         private var cartVersion = 0
         private var items = mutableListOf<CartItem>()
         var failNextCheckout: OrdersFailureReason? = null
         val checkoutKeys = mutableListOf<String>()
+        var history: List<OrderSummary> = emptyList()
         var currentOrder: OrderSnapshot =
             sampleOrder(version = 0, step = OrderSagaStep.RESERVANDO, paymentId = null)
 
@@ -376,6 +374,24 @@ class PurchaseFlowViewModelTest {
                     orderId = orderId,
                     folio = "CJ-2026-0001",
                     orderUrl = "/api/v1/orders/$orderId",
+                ),
+            )
+        }
+
+        override suspend fun listOrders(
+            status: OrderStatus?,
+            page: Int,
+            size: Int,
+        ): Result<OrderHistoryPage> {
+            val filtered = if (status == null) history else history.filter { it.status == status }
+            val start = (page * size).coerceAtMost(filtered.size)
+            val end = (start + size).coerceAtMost(filtered.size)
+            return Result.success(
+                OrderHistoryPage(
+                    orders = filtered.subList(start, end),
+                    page = page,
+                    size = size,
+                    total = filtered.size.toLong(),
                 ),
             )
         }
