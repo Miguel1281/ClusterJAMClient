@@ -43,6 +43,8 @@ import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewM
 import com.clusterjam.mobile.features.payments.presentation.PaymentPreviewScreen
 import com.clusterjam.mobile.features.payments.presentation.PaymentRoute
 import com.clusterjam.mobile.features.payments.presentation.PaymentViewModel
+import com.clusterjam.mobile.features.personalization.presentation.PersonalizationRoute
+import com.clusterjam.mobile.features.personalization.presentation.PersonalizationViewModel
 import com.clusterjam.mobile.features.profile.domain.model.OnboardingStatus
 import com.clusterjam.mobile.features.profile.presentation.ProfileFormMode
 import com.clusterjam.mobile.features.profile.presentation.ProfileFormScreen
@@ -71,6 +73,8 @@ fun AppNavHost(
     onRefreshIdentity: () -> Unit,
     paymentViewModel: PaymentViewModel? = null,
     paymentSheet: PaymentSheet? = null,
+    personalizationViewModel: PersonalizationViewModel? = null,
+    onPickDesignPhoto: () -> Unit = {},
 ) {
     val recoveryState by recoveryViewModel.uiState.collectAsStateWithLifecycle()
     val loginState by loginViewModel.uiState.collectAsStateWithLifecycle()
@@ -140,7 +144,9 @@ fun AppNavHost(
         when {
             identity != null ->
                 paymentViewModel?.resumablePaymentId(identity.userId)?.let(Routes::payment)
-                    ?: Routes.PROFILE_GATE
+                    ?: if (personalizationViewModel?.resumable(identity.userId) == true)
+                        Routes.PERSONALIZATION
+                    else Routes.PROFILE_GATE
             registrationState.step == RegistrationStep.WAITING_CODE -> Routes.EMAIL_CONFIRMATION
             else -> Routes.LOGIN
         }
@@ -437,6 +443,21 @@ fun AppNavHost(
                             state = detailState,
                             imageLoader = container?.imageLoader,
                             onResolvePhotoLinks = detailViewModel::resolvePhotoLinks,
+                            onPersonalize =
+                                if (personalizationViewModel != null)
+                                    ({
+                                        detailState.selectedVariant?.let { variant ->
+                                            personalizationViewModel.beginNew(
+                                                variant.productId,
+                                                variant.id,
+                                                variant.sizeId,
+                                            )
+                                            navController.navigate(Routes.PERSONALIZATION) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    })
+                                else null,
                             onSelectColor = detailViewModel::selectColor,
                             onSelectSize = detailViewModel::selectSize,
                             onSelectSide = detailViewModel::selectSide,
@@ -483,6 +504,18 @@ fun AppNavHost(
                             onRefreshIdentity,
                         )
                 }
+                composable(Routes.PERSONALIZATION) {
+                    if (personalizationViewModel != null && container != null)
+                        PersonalizationRoute(
+                            personalizationViewModel,
+                            container.personalizationImageLoader,
+                            onBack = {
+                                if (!navController.popBackStack()) showRoot(Routes.PROFILE)
+                            },
+                            onCatalog = { showRoot(Routes.CATALOG) },
+                            onPickPhoto = onPickDesignPhoto,
+                        )
+                }
                 if (BuildConfig.DEBUG) {
                     composable(Routes.PAYMENT_PREVIEW) {
                         PaymentPreviewScreen {
@@ -520,6 +553,15 @@ fun AppNavHost(
                             onPreviewPaymentClick =
                                 if (BuildConfig.DEBUG)
                                     ({ navController.navigate(Routes.PAYMENT_PREVIEW) })
+                                else null,
+                            onPersonalizationClick =
+                                if (personalizationViewModel != null)
+                                    ({
+                                        personalizationViewModel.openLibrary()
+                                        navController.navigate(Routes.PERSONALIZATION) {
+                                            launchSingleTop = true
+                                        }
+                                    })
                                 else null,
                             onManageAddressesClick = {
                                 navController.navigate(Routes.ADDRESSES) { launchSingleTop = true }

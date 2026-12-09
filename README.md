@@ -44,6 +44,21 @@ emulador. El runner de Gradle puede borrar esos archivos al desinstalar los APK 
 para conservarlos, ejecutar los APK con `adb shell am instrument` y copiar el directorio antes
 de desinstalar. Las capturas de revisión locales se guardan en `app/build/reports/ui-redesign`.
 
+## Personalización
+
+Desde el detalle del catálogo, **Personalizar esta prenda** abre el editor de la variante
+elegida. **Perfil → Mis diseños** permite retomar borradores, consultar diseños congelados
+y crear copias. El editor utiliza las zonas y tamaños de la plantilla; el contrato no
+admite posiciones libres. Incluye estampas, subida de PNG/JPG y vistas esquemáticas asíncronas.
+
+`features/personalization` separa API/repositorio, dominio y presentación. Reutiliza la sesión
+del cliente y el gateway configurado con `apiBaseUrl`; no requiere claves internas. El guardado
+respeta `If-Match`, conserva cambios al verificar la sesión y bloquea reenvíos de resultado
+incierto. Los enlaces de imágenes HTTPS son temporales y no reciben credenciales.
+Carrito, cotización, congelación para compra y checkout corresponden a Orders; este módulo
+todavía no ofrece ese recorrido. Las verificaciones específicas están en
+`PersonalizationApiContractTest`, `PersonalizationViewModelTest` y `PersonalizationPresentationTest`.
+
 ## Organización del proyecto
 
 Android, el cliente Windows y el backend se mantienen en repositorios independientes.
@@ -488,8 +503,17 @@ En los secretos del repositorio configurar `SONAR_TOKEN`; en variables, `SONAR_O
 y `SONAR_ANDROID_ENABLED=true`. Crear antes el proyecto `<organizacion>_cluster-jam-android`
 en SonarQube Cloud con análisis mediante CI; si su clave difiere, definir `SONAR_PROJECT_KEY`.
 El análisis usa la variante debug después de las verificaciones y espera el Quality Gate.
-No agrega pruebas ni medición de cobertura. Sin activación explícita se omite con un aviso;
-los PR de forks no reciben el token ni ejecutan el análisis.
+El CI reutiliza las pruebas JVM existentes y genera cobertura con JaCoCo antes del análisis,
+sin iniciar emuladores. El XML se importa desde `app/build/reports/coverage/test/debug/report.xml`;
+el HTML se encuentra junto a él en `index.html`, también incluido en los artefactos de Actions.
+Para generarlos localmente: `./gradlew :app:createDebugUnitTestCoverageReport`.
+Las pantallas no ejercitadas por pruebas JVM cuentan como no cubiertas; no se excluyen para subir
+el porcentaje. La importación de cobertura no garantiza alcanzar el 80 % del Quality Gate.
+Al actualizar dependencias, regenerar y revisar sus hashes con
+`./gradlew --refresh-dependencies --write-verification-metadata sha256 :app:dependencies`.
+
+Sin activación explícita Sonar se omite con un aviso; al activarlo siguen siendo necesarios
+`SONAR_TOKEN`, `SONAR_ORGANIZATION` y el proyecto indicado por `SONAR_PROJECT_KEY`.
 
 ### Preparar la firma una sola vez
 

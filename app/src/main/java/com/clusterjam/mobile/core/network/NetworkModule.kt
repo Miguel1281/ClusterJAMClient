@@ -46,6 +46,14 @@ class NetworkModule {
         )
     }
 
+    val personalizationRetrofit: Retrofit by lazy {
+        createRetrofit(
+            BuildConfig.API_BASE_URL,
+            logRequests = false,
+            protectedRequest = { isProtectedPersonalizationRequest(it, BuildConfig.API_BASE_URL) },
+        )
+    }
+
     val imageOkHttpClient: OkHttpClient by lazy {
         createImageOkHttpClient(requireHttps = true, logRequests = BuildConfig.DEBUG)
     }
@@ -130,7 +138,7 @@ internal fun createRetrofit(
                 }
                 val body = original.body
                 val request =
-                    if (original.method in setOf("POST", "PATCH") && body != null) {
+                    if (original.method in setOf("POST", "PATCH", "PUT") && body != null) {
                         original
                             .newBuilder()
                             .method(

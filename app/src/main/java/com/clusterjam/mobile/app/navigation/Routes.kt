@@ -8,6 +8,7 @@ object Routes {
     const val CATALOG = "catalog"
     const val CATALOG_DETAIL = "catalog/{productId}"
     const val PAYMENT = "payments/{paymentId}"
+    const val PERSONALIZATION = "personalization"
     const val PAYMENT_PREVIEW = "payment-preview"
 
     fun payment(paymentId: String): String = "payments/$paymentId"

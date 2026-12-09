@@ -1,10 +1,62 @@
 import com.android.build.api.variant.BuildConfigField
 import java.net.URI
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+abstract class GenerateDebugNetworkSecurityConfig : DefaultTask() {
+    @get:Input abstract val gatewayHost: Property<String>
+    @get:Input abstract val allowHttp: Property<Boolean>
+    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val host = gatewayHost.get()
+        require(Regex("[A-Za-z0-9.:-]+").matches(host))
+        val xml = outputDirectory.file("xml/network_security_config.xml").get().asFile
+        xml.parentFile.mkdirs()
+        val loopbacks =
+            listOf("localhost", "127.0.0.1", "::1")
+                .filterNot { it.equals(host, ignoreCase = true) }
+                .joinToString("\n") { "        <domain includeSubdomains=\"false\">$it</domain>" }
+        xml.writeText(
+            """<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+    <!-- Debug HTTP is limited to the configured gateway and device loopback for local tests. -->
+    <domain-config cleartextTrafficPermitted="${allowHttp.get()}">
+        <domain includeSubdomains="false">$host</domain>
+        <trust-anchors>
+            <certificates src="@raw/cluster_jam_ca" />
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+    <domain-config cleartextTrafficPermitted="true">
+$loopbacks
+    </domain-config>
+</network-security-config>
+""",
+        )
+    }
+}
+
+val robolectricSdk = configurations.create("robolectricSdk")
+val prepareRobolectricSdk =
+    tasks.register<Copy>("prepareRobolectricSdk") {
+        from(robolectricSdk)
+        into(layout.buildDirectory.dir("robolectric-sdk"))
+    }
 
 val distributeApk =
     providers.gradleProperty("distributeApk").map(String::toBooleanStrict).orElse(false).get()
@@ -107,13 +159,44 @@ android {
 
     buildTypes {
         debug {
+            enableUnitTestCoverage = true
             if (distributeApk) signingConfig = signingConfigs.getByName("testing")
         }
         release {
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+    }
+    testCoverage { jacocoVersion = "0.8.14" }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.dependsOn(prepareRobolectricSdk)
+            it.extensions.findByType(JacocoTaskExtension::class.java)?.apply {
+                isIncludeNoLocationClasses = true
+                excludes = listOf("jdk.internal.*")
             }
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty(
+                "robolectric.dependency.dir",
+                layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath,
+            )
+            it.jvmArgs(
+                "--enable-native-access=ALL-UNNAMED",
+                "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                "--add-opens=java.base/java.util=ALL-UNNAMED",
+                "--add-opens=java.base/java.io=ALL-UNNAMED",
+                "--add-opens=java.base/java.net=ALL-UNNAMED",
+                "--add-opens=java.base/java.security=ALL-UNNAMED",
+                "--add-opens=java.base/java.text=ALL-UNNAMED",
+                "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+                "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+            )
         }
     }
     compileOptions {
@@ -126,7 +209,21 @@ android {
     }
 }
 
+val debugNetworkConfig =
+    tasks.register<GenerateDebugNetworkSecurityConfig>("generateDebugNetworkSecurityConfig") {
+        val gateway = URI(apiBaseUrl)
+        gatewayHost.set(gateway.host.removeSurrounding("[", "]"))
+        allowHttp.set(gateway.scheme == "http")
+        outputDirectory.set(layout.buildDirectory.dir("generated/debugNetworkConfig/res"))
+    }
+
 androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.sources.res?.addGeneratedSourceDirectory(
+            debugNetworkConfig,
+            GenerateDebugNetworkSecurityConfig::outputDirectory,
+        )
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         requireNotNull(variant.buildConfigFields)
             .put(
@@ -157,6 +254,10 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    add(robolectricSdk.name, libs.robolectric.sdk)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(platform(libs.androidx.compose.bom))

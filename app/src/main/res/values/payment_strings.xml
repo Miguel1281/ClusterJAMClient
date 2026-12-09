@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="payment_title">Pago seguro</string>
     <string name="payment_heading">El último paso.\nHazlo tuyo.</string>
     <string name="payment_subtitle">Revisa tu pedido y completa el pago de forma segura.</string>

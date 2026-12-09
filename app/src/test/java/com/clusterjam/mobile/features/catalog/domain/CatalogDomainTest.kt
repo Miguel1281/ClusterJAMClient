@@ -1,6 +1,6 @@
 package com.clusterjam.mobile.features.catalog.domain
 
-import com.clusterjam.mobile.features.catalog.data.mapper.IsoInstantParser
+import com.clusterjam.mobile.core.network.IsoInstantParser
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
 import com.clusterjam.mobile.features.catalog.domain.model.CatalogFilter
 import com.clusterjam.mobile.features.catalog.domain.model.CatalogValidationError

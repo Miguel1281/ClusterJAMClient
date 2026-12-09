@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -29,6 +30,7 @@ import com.clusterjam.mobile.features.auth.presentation.recovery.PasswordRecover
 import com.clusterjam.mobile.features.auth.presentation.recovery.PasswordRecoveryViewModel
 import com.clusterjam.mobile.features.auth.presentation.registration.RegistrationViewModel
 import com.clusterjam.mobile.features.payments.presentation.PaymentViewModel
+import com.clusterjam.mobile.features.personalization.presentation.PersonalizationViewModel
 import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.delay
 
@@ -40,6 +42,8 @@ fun ClusterJamApp(
     registrationViewModel: RegistrationViewModel,
     paymentViewModel: PaymentViewModel? = null,
     paymentSheet: PaymentSheet? = null,
+    personalizationViewModel: PersonalizationViewModel? = null,
+    onPickDesignPhoto: () -> Unit = {},
 ) {
     val state by appViewModel.uiState.collectAsStateWithLifecycle()
     val recoveryState by recoveryViewModel.uiState.collectAsStateWithLifecycle()
@@ -200,10 +204,13 @@ fun ClusterJamApp(
                                     FeedbackTone.Error,
                                 )
                                 if (remaining > 0) {
+                                    val seconds =
+                                        remaining / 1000 + if (remaining % 1000 > 0) 1 else 0
                                     Text(
-                                        stringResource(
-                                            R.string.auth_retry_after,
-                                            remaining / 1000 + if (remaining % 1000 > 0) 1 else 0,
+                                        pluralStringResource(
+                                            R.plurals.auth_retry_after,
+                                            seconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                                            seconds,
                                         ),
                                     )
                                 }
@@ -240,6 +247,8 @@ fun ClusterJamApp(
                                     onRefreshIdentity = appViewModel::refreshIdentity,
                                     paymentViewModel = paymentViewModel,
                                     paymentSheet = paymentSheet,
+                                    personalizationViewModel = personalizationViewModel,
+                                    onPickDesignPhoto = onPickDesignPhoto,
                                 )
                             }
                         }

@@ -1,4 +1,4 @@
-package com.clusterjam.mobile.features.catalog.data.mapper
+package com.clusterjam.mobile.core.network
 
 import java.util.Calendar
 import java.util.GregorianCalendar

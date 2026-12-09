@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clusterjam.mobile.R
@@ -253,8 +254,9 @@ fun AddressFormScreen(
                 else null,
             error =
                 if (state.invalidField == field)
-                    stringResource(
-                        R.string.address_field_invalid,
+                    pluralStringResource(
+                        R.plurals.address_field_invalid,
+                        field.limit,
                         stringResource(field.labelResource()),
                         field.limit,
                     )

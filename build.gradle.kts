@@ -15,7 +15,19 @@ sonar {
 }
 
 project(":app") {
-    sonar { setAndroidVariant("debug") }
+    sonar {
+        setAndroidVariant("debug")
+        properties {
+            property(
+                "sonar.coverage.jacoco.xmlReportPaths",
+                layout.buildDirectory
+                    .file("reports/coverage/test/debug/report.xml")
+                    .get()
+                    .asFile
+                    .absolutePath,
+            )
+        }
+    }
 }
 
 spotless {

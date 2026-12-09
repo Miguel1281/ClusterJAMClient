@@ -7,6 +7,7 @@ import com.clusterjam.mobile.BuildConfig
 import com.clusterjam.mobile.core.network.HealthApiService
 import com.clusterjam.mobile.core.network.NetworkModule
 import com.clusterjam.mobile.core.network.SessionAccess
+import com.clusterjam.mobile.core.network.createImageOkHttpClient
 import com.clusterjam.mobile.features.auth.data.local.SecureStorage
 import com.clusterjam.mobile.features.auth.data.local.SecureStorageImpl
 import com.clusterjam.mobile.features.auth.data.remote.AuthApiService
@@ -18,6 +19,8 @@ import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepositor
 import com.clusterjam.mobile.features.payments.data.PaymentApiService
 import com.clusterjam.mobile.features.payments.data.PaymentRepositoryImpl
 import com.clusterjam.mobile.features.payments.domain.PaymentRepository
+import com.clusterjam.mobile.features.personalization.data.*
+import com.clusterjam.mobile.features.personalization.domain.*
 import com.clusterjam.mobile.features.profile.data.remote.ProfileApiService
 import com.clusterjam.mobile.features.profile.data.repository.ProfileRepositoryImpl
 import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepository
@@ -65,6 +68,23 @@ class AppContainer(context: Context) {
             networkModule.paymentsRetrofit.create(PaymentApiService::class.java),
             sessionAccess,
         )
+    }
+
+    val personalizationRepository: PersonalizationRepository by lazy {
+        PersonalizationRepositoryImpl(
+            networkModule.personalizationRetrofit.create(PersonalizationApi::class.java),
+            sessionAccess,
+        )
+    }
+    val personalizationImageReader: PersonalizationImageReader by lazy {
+        AndroidPersonalizationImageReader(applicationContext.contentResolver)
+    }
+    val personalizationImageLoader: ImageLoader by lazy {
+        ImageLoader.Builder(applicationContext)
+            .okHttpClient { createImageOkHttpClient(requireHttps = true, logRequests = false) }
+            .diskCachePolicy(CachePolicy.DISABLED)
+            .respectCacheHeaders(true)
+            .build()
     }
 
     val healthApiService: HealthApiService by lazy {
