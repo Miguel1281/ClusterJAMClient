@@ -503,8 +503,15 @@ En los secretos del repositorio configurar `SONAR_TOKEN`; en variables, `SONAR_O
 y `SONAR_ANDROID_ENABLED=true`. Crear antes el proyecto `<organizacion>_cluster-jam-android`
 en SonarQube Cloud con análisis mediante CI; si su clave difiere, definir `SONAR_PROJECT_KEY`.
 El análisis usa la variante debug después de las verificaciones y espera el Quality Gate.
-No agrega pruebas ni medición de cobertura. Sin activación explícita se omite con un aviso;
-los PR de forks no reciben el token ni ejecutan el análisis.
+El CI reutiliza las pruebas JVM existentes y genera cobertura con JaCoCo antes del análisis,
+sin iniciar emuladores. El XML se importa desde `app/build/reports/coverage/test/debug/report.xml`;
+el HTML se encuentra junto a él en `index.html`, también incluido en los artefactos de Actions.
+Para generarlos localmente: `./gradlew :app:createDebugUnitTestCoverageReport`.
+Las pantallas no ejercitadas por pruebas JVM cuentan como no cubiertas; no se excluyen para subir
+el porcentaje. La importación de cobertura no garantiza alcanzar el 80 % del Quality Gate.
+
+Sin activación explícita Sonar se omite con un aviso; al activarlo siguen siendo necesarios
+`SONAR_TOKEN`, `SONAR_ORGANIZATION` y el proyecto indicado por `SONAR_PROJECT_KEY`.
 
 ### Preparar la firma una sola vez
 

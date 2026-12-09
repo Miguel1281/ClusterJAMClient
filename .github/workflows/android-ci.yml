@@ -32,10 +32,6 @@ jobs:
         env:
             # Tests use MockWebServer. This URL never contacts a real backend.
             ORG_GRADLE_PROJECT_apiBaseUrl: https://ci.clusterjam.invalid/
-            # Profile implementation explicitly permits compilation only, without automated tests.
-            PROFILE_IMPLEMENTATION: >-
-                ${{ (github.event_name == 'pull_request' && contains(github.head_ref, '/profile/')) ||
-                    (github.event_name == 'push' && contains(github.event.head_commit.message, '(profile):')) }}
         steps:
             - name: Checkout
               uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -55,25 +51,17 @@ jobs:
                   cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
             - name: Set up Android SDK
-              uses: android-actions/setup-android@v4
+              uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
 
             - name: Install Android SDK packages
               run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
 
             - name: Check format, JVM tests, Lint and debug/release builds
-              if: env.PROFILE_IMPLEMENTATION != 'true'
               run: |
                   mkdir -p build/reports/ci
                   bash ./gradlew --no-daemon --console=plain --continue \
-                    spotlessCheck :app:testDebugUnitTest :app:lintDebug :app:lintRelease \
+                    spotlessCheck :app:createDebugUnitTestCoverageReport :app:lintDebug :app:lintRelease \
                     :app:assembleDebug :app:assembleRelease \
-                    2>&1 | tee build/reports/ci/verification.log
-
-            - name: Compile Profile changes without automated tests
-              if: env.PROFILE_IMPLEMENTATION == 'true'
-              run: |
-                  mkdir -p build/reports/ci
-                  bash ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleRelease \
                     2>&1 | tee build/reports/ci/verification.log
 
             - name: Check SonarQube Cloud configuration
@@ -103,6 +91,7 @@ jobs:
                   SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
                   SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY || format('{0}_cluster-jam-android', vars.SONAR_ORGANIZATION) }}
               run: |
+                  test -s app/build/reports/coverage/test/debug/report.xml
                   bash ./gradlew --no-daemon --no-configuration-cache --console=plain sonar \
                     "-Dsonar.organization=$SONAR_ORGANIZATION" \
                     "-Dsonar.projectKey=$SONAR_PROJECT_KEY" \
@@ -150,7 +139,7 @@ jobs:
                   cache-read-only: true
 
             - name: Set up Android SDK
-              uses: android-actions/setup-android@v4
+              uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
 
             - name: Install Android SDK packages
               run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
