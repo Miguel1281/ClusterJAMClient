@@ -29,6 +29,7 @@ import com.clusterjam.mobile.features.auth.presentation.recovery.PasswordRecover
 import com.clusterjam.mobile.features.auth.presentation.recovery.PasswordRecoveryViewModel
 import com.clusterjam.mobile.features.auth.presentation.registration.RegistrationViewModel
 import com.clusterjam.mobile.features.payments.presentation.PaymentViewModel
+import com.clusterjam.mobile.features.personalization.presentation.PersonalizationViewModel
 import com.stripe.android.paymentsheet.PaymentSheet
 import kotlinx.coroutines.delay
 
@@ -40,6 +41,8 @@ fun ClusterJamApp(
     registrationViewModel: RegistrationViewModel,
     paymentViewModel: PaymentViewModel? = null,
     paymentSheet: PaymentSheet? = null,
+    personalizationViewModel: PersonalizationViewModel? = null,
+    onPickDesignPhoto: () -> Unit = {},
 ) {
     val state by appViewModel.uiState.collectAsStateWithLifecycle()
     val recoveryState by recoveryViewModel.uiState.collectAsStateWithLifecycle()
@@ -240,6 +243,8 @@ fun ClusterJamApp(
                                     onRefreshIdentity = appViewModel::refreshIdentity,
                                     paymentViewModel = paymentViewModel,
                                     paymentSheet = paymentSheet,
+                                    personalizationViewModel = personalizationViewModel,
+                                    onPickDesignPhoto = onPickDesignPhoto,
                                 )
                             }
                         }

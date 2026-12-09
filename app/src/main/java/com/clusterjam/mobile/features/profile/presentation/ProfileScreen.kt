@@ -33,6 +33,7 @@ fun ProfileScreen(
     onEditProfileClick: (() -> Unit)? = null,
     onManageAddressesClick: (() -> Unit)? = null,
     onPreviewPaymentClick: (() -> Unit)? = null,
+    onPersonalizationClick: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -43,6 +44,16 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(JamSpacing.Page),
         ) {
             ScreenHeading("Mi perfil", "Tu cuenta, en un solo lugar.")
+            onPersonalizationClick?.let { open ->
+                JamPanel {
+                    ProfileAction(
+                        stringResource(R.string.design_library),
+                        R.drawable.ic_tshirt,
+                        open,
+                        !isLoading,
+                    )
+                }
+            }
             ProfileContact(state, onRefreshProfileClick, enabled = !isLoading)
             if (state.status == ProfileLoadStatus.READY && onManageAddressesClick != null) {
                 OutlinedButton(

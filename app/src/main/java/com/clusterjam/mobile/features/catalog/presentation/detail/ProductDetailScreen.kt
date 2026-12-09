@@ -85,6 +85,7 @@ fun ProductDetailScreen(
     onLoadMoreVariants: () -> Unit = {},
     onRetry: () -> Unit = {},
     onBack: () -> Unit = {},
+    onPersonalize: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -174,6 +175,7 @@ fun ProductDetailScreen(
                         onSelectSize = onSelectSize,
                         onSelectSide = onSelectSide,
                         onLoadMoreVariants = onLoadMoreVariants,
+                        onPersonalize = onPersonalize,
                     )
                 }
             }
@@ -216,6 +218,7 @@ private fun DetailContent(
     onSelectSize: (Int) -> Unit,
     onSelectSide: (PhotoSide) -> Unit,
     onLoadMoreVariants: () -> Unit,
+    onPersonalize: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     Column(
@@ -415,6 +418,13 @@ private fun DetailContent(
             }
         }
 
+        onPersonalize?.let { personalize ->
+            PrimaryButton(
+                text = stringResource(R.string.design_personalize),
+                onClick = personalize,
+                enabled = state.selectedVariant != null,
+            )
+        }
         val description = state.description
         val sku = state.selectedVariant?.sku
         if (!description.isNullOrBlank() || !sku.isNullOrBlank()) {

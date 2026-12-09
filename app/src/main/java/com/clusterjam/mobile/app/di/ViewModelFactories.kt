@@ -15,6 +15,8 @@ import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailV
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListViewModel
 import com.clusterjam.mobile.features.payments.domain.PaymentRepository
 import com.clusterjam.mobile.features.payments.presentation.PaymentViewModel
+import com.clusterjam.mobile.features.personalization.domain.*
+import com.clusterjam.mobile.features.personalization.presentation.PersonalizationViewModel
 import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepository
 import com.clusterjam.mobile.features.profile.presentation.ProfileFormViewModel
 import com.clusterjam.mobile.features.profile.presentation.ProfileViewModel
@@ -26,8 +28,22 @@ class ViewModelFactories(
     private val catalogRepository: CatalogRepository? = null,
     private val paymentRepository: PaymentRepository? = null,
     private val onClearImageCache: () -> Unit = {},
+    private val personalizationRepository: PersonalizationRepository? = null,
+    private val personalizationImageReader: PersonalizationImageReader? = null,
+    private val onClearPersonalizationImages: () -> Unit = {},
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+        if (modelClass == PersonalizationViewModel::class.java) {
+            @Suppress("UNCHECKED_CAST")
+            return PersonalizationViewModel(
+                requireNotNull(personalizationRepository),
+                repository,
+                requireNotNull(personalizationImageReader),
+                extras.createSavedStateHandle(),
+                onClearPersonalizationImages,
+            )
+                as T
+        }
         if (modelClass == PaymentViewModel::class.java) {
             @Suppress("UNCHECKED_CAST")
             return PaymentViewModel(
@@ -74,6 +90,13 @@ class ViewModelFactories(
                         requireNotNull(profileRepository),
                         repository,
                         SavedStateHandle(),
+                    )
+                PersonalizationViewModel::class.java ->
+                    PersonalizationViewModel(
+                        requireNotNull(personalizationRepository),
+                        repository,
+                        requireNotNull(personalizationImageReader),
+                        clearImageCache = onClearPersonalizationImages,
                     )
                 PaymentViewModel::class.java ->
                     PaymentViewModel(requireNotNull(paymentRepository), repository)

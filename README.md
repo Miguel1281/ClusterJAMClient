@@ -44,6 +44,21 @@ emulador. El runner de Gradle puede borrar esos archivos al desinstalar los APK 
 para conservarlos, ejecutar los APK con `adb shell am instrument` y copiar el directorio antes
 de desinstalar. Las capturas de revisión locales se guardan en `app/build/reports/ui-redesign`.
 
+## Personalización
+
+Desde el detalle del catálogo, **Personalizar esta prenda** abre el editor de la variante
+elegida. **Perfil → Mis diseños** permite retomar borradores, consultar diseños congelados
+y crear copias. El editor utiliza las zonas y tamaños de la plantilla; el contrato no
+admite posiciones libres. Incluye estampas, subida de PNG/JPG y vistas esquemáticas asíncronas.
+
+`features/personalization` separa API/repositorio, dominio y presentación. Reutiliza la sesión
+del cliente y el gateway configurado con `apiBaseUrl`; no requiere claves internas. El guardado
+respeta `If-Match`, conserva cambios al verificar la sesión y bloquea reenvíos de resultado
+incierto. Los enlaces de imágenes HTTPS son temporales y no reciben credenciales.
+Carrito, cotización, congelación para compra y checkout corresponden a Orders; este módulo
+todavía no ofrece ese recorrido. Las verificaciones específicas están en
+`PersonalizationApiContractTest`, `PersonalizationViewModelTest` y `PersonalizationPresentationTest`.
+
 ## Organización del proyecto
 
 Android, el cliente Windows y el backend se mantienen en repositorios independientes.
