@@ -19,8 +19,8 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
 /**
- * Advisory read-only WebSocket client for `/api/v1/orders/{orderId}/updates`.
- * Never sends application text/binary frames; callers always recover authoritative state via REST.
+ * Advisory read-only WebSocket client for `/api/v1/orders/{orderId}/updates`. Never sends
+ * application text/binary frames; callers always recover authoritative state via REST.
  */
 class OrderUpdatesWebSocketClient(
     private val client: OkHttpClient,
@@ -134,7 +134,8 @@ class OrderUpdatesWebSocketClient(
                 if (eventType != "orders.order.updated.v1") return null
                 val schemaVersion = root.get("schemaVersion")?.asInt ?: return null
                 if (schemaVersion != 1) return null
-                val eventId = root.get("eventId")?.asString?.takeIf(::isValidOrderUuid) ?: return null
+                val eventId =
+                    root.get("eventId")?.asString?.takeIf(::isValidOrderUuid) ?: return null
                 val aggregateId =
                     root.get("aggregateId")?.asString?.takeIf(::isValidOrderUuid)?.lowercase()
                         ?: return null

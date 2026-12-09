@@ -92,34 +92,37 @@ class OrdersListViewModel(
         }
         loadJob = viewModelScope.launch {
             val loaded = coroutineScope {
-                refs.map { ref ->
-                    async {
-                        val result = ordersRepository.getOrder(ref.orderId)
-                        result.fold(
-                            onSuccess = { snapshot ->
-                                val updatedRef =
-                                    ref.copy(
-                                        folio = snapshot.folio,
-                                        addedAtMillis = snapshot.createdAtMillis,
-                                    )
-                                orderHistoryStore.record(verified, updatedRef)
-                                OrdersListItem(ref = updatedRef, snapshot = snapshot)
-                            },
-                            onFailure = { error ->
-                                val reason = (error as? OrdersFailure)?.reason
-                                if (reason == OrdersFailureReason.NOT_FOUND) {
-                                    null
-                                } else {
-                                    OrdersListItem(
-                                        ref = ref,
-                                        snapshot = existingById[ref.orderId]?.snapshot,
-                                        loadFailed = true,
-                                    )
-                                }
-                            },
-                        )
+                refs
+                    .map { ref ->
+                        async {
+                            val result = ordersRepository.getOrder(ref.orderId)
+                            result.fold(
+                                onSuccess = { snapshot ->
+                                    val updatedRef =
+                                        ref.copy(
+                                            folio = snapshot.folio,
+                                            addedAtMillis = snapshot.createdAtMillis,
+                                        )
+                                    orderHistoryStore.record(verified, updatedRef)
+                                    OrdersListItem(ref = updatedRef, snapshot = snapshot)
+                                },
+                                onFailure = { error ->
+                                    val reason = (error as? OrdersFailure)?.reason
+                                    if (reason == OrdersFailureReason.NOT_FOUND) {
+                                        null
+                                    } else {
+                                        OrdersListItem(
+                                            ref = ref,
+                                            snapshot = existingById[ref.orderId]?.snapshot,
+                                            loadFailed = true,
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     }
-                }.awaitAll().filterNotNull()
+                    .awaitAll()
+                    .filterNotNull()
             }
             if (!isCurrent(epoch, verified)) return@launch
             _uiState.update {
@@ -178,8 +181,9 @@ class OrdersListViewModel(
                     _uiState.update {
                         it.copy(
                             lookupBusy = false,
-                            lookupError = (error as? OrdersFailure)?.reason
-                                ?: OrdersFailureReason.UNAVAILABLE,
+                            lookupError =
+                                (error as? OrdersFailure)?.reason
+                                    ?: OrdersFailureReason.UNAVAILABLE,
                         )
                     }
                 },

@@ -66,7 +66,8 @@ fun CartScreen(
     }
 
     val quoteValid = state.quoteMatchesSelection(currentNow)
-    val quoteRemaining = state.quote?.let { (it.expiresAtMillis - currentNow).coerceAtLeast(0L) } ?: 0L
+    val quoteRemaining =
+        state.quote?.let { (it.expiresAtMillis - currentNow).coerceAtLeast(0L) } ?: 0L
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -141,7 +142,9 @@ fun CartScreen(
                                 CartNotice.CART_REFRESHED -> R.string.cart_notice_refreshed
                             }
                         val tone =
-                            if (state.notice in setOf(CartNotice.ITEM_ADDED, CartNotice.QUOTE_READY)) {
+                            if (
+                                state.notice in setOf(CartNotice.ITEM_ADDED, CartNotice.QUOTE_READY)
+                            ) {
                                 FeedbackTone.Success
                             } else {
                                 FeedbackTone.Info

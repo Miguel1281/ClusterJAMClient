@@ -33,7 +33,6 @@ import com.clusterjam.mobile.core.ui.components.StatusMessage
 import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
 import com.clusterjam.mobile.features.orders.domain.*
-import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -46,9 +45,10 @@ fun OrderDetailScreen(
     onCancelOrder: () -> Unit = {},
     onOpenPreviews: (String) -> Unit = {},
     onClosePreviews: () -> Unit = {},
-    resolvePreviewDownload: suspend (lineId: String, artifactId: String) -> Result<String> = { _, _ ->
-        Result.failure(IllegalStateException())
-    },
+    resolvePreviewDownload: suspend (lineId: String, artifactId: String) -> Result<String> =
+        { _, _ ->
+            Result.failure(IllegalStateException())
+        },
 ) {
     var confirmCancel by remember { mutableStateOf(false) }
 
@@ -401,38 +401,38 @@ private fun OrderLiveBanner(order: OrderSnapshot) {
 private fun OrderProgressTimeline(order: OrderSnapshot) {
     if (order.status == OrderStatus.CANCELADO) return
     val isShipping = order.delivery.mode == DeliveryMode.ENVIO
-    val steps =
-        buildList {
-            add(stringResource(R.string.order_status_pending_payment) to true)
-            val confirmedReached =
-                order.status in
-                    setOf(
-                        OrderStatus.CONFIRMADO,
-                        OrderStatus.PRODUCCION,
-                        OrderStatus.LISTO,
-                        OrderStatus.ENTREGADO,
-                    )
-            add(stringResource(R.string.order_status_confirmed) to confirmedReached)
-            val productionReached =
-                order.status in
-                    setOf(OrderStatus.PRODUCCION, OrderStatus.LISTO, OrderStatus.ENTREGADO)
-            add(stringResource(R.string.order_status_production) to productionReached)
-            val readyReached = order.status in setOf(OrderStatus.LISTO, OrderStatus.ENTREGADO)
-            add(
-                stringResource(
-                    if (isShipping) R.string.order_status_ready_shipping
-                    else R.string.order_status_ready_pickup,
-                ) to readyReached,
-            )
-            if (isShipping) {
-                val dispatched =
-                    order.shipment?.state in
-                        setOf(ShipmentState.ENVIADO, ShipmentState.ENTREGADO) ||
-                        order.status == OrderStatus.ENTREGADO
-                add(stringResource(R.string.order_shipment_dispatched) to dispatched)
-            }
-            add(stringResource(R.string.order_status_delivered) to (order.status == OrderStatus.ENTREGADO))
+    val steps = buildList {
+        add(stringResource(R.string.order_status_pending_payment) to true)
+        val confirmedReached =
+            order.status in
+                setOf(
+                    OrderStatus.CONFIRMADO,
+                    OrderStatus.PRODUCCION,
+                    OrderStatus.LISTO,
+                    OrderStatus.ENTREGADO,
+                )
+        add(stringResource(R.string.order_status_confirmed) to confirmedReached)
+        val productionReached =
+            order.status in setOf(OrderStatus.PRODUCCION, OrderStatus.LISTO, OrderStatus.ENTREGADO)
+        add(stringResource(R.string.order_status_production) to productionReached)
+        val readyReached = order.status in setOf(OrderStatus.LISTO, OrderStatus.ENTREGADO)
+        add(
+            stringResource(
+                if (isShipping) R.string.order_status_ready_shipping
+                else R.string.order_status_ready_pickup,
+            ) to readyReached,
+        )
+        if (isShipping) {
+            val dispatched =
+                order.shipment?.state in setOf(ShipmentState.ENVIADO, ShipmentState.ENTREGADO) ||
+                    order.status == OrderStatus.ENTREGADO
+            add(stringResource(R.string.order_shipment_dispatched) to dispatched)
         }
+        add(
+            stringResource(R.string.order_status_delivered) to
+                (order.status == OrderStatus.ENTREGADO),
+        )
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -506,7 +506,10 @@ private fun OrderLinesCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top,
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Text(line.productName, style = MaterialTheme.typography.titleSmall)
                             Text(
                                 stringResource(
@@ -776,7 +779,9 @@ private fun OrderPreviewsDialog(
                                 cacheKey = "${previews.orderId}:$lineId:${artifact.artifactId}",
                                 contentDescription = stringResource(R.string.order_previews_title),
                                 imageLoader = imageLoader,
-                                resolveUrl = { resolvePreviewDownload(lineId, artifact.artifactId) },
+                                resolveUrl = {
+                                    resolvePreviewDownload(lineId, artifact.artifactId)
+                                },
                                 modifier = Modifier.fillMaxWidth().height(260.dp),
                             )
                         }

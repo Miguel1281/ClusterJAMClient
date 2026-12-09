@@ -132,8 +132,8 @@ class CartViewModel(
         quantity: Int,
         designRevisionHint: String? = null,
     ): Result<CartSnapshot> {
-        val verified = currentOwner()
-            ?: return Result.failure(OrdersFailure(OrdersFailureReason.SESSION))
+        val verified =
+            currentOwner() ?: return Result.failure(OrdersFailure(OrdersFailureReason.SESSION))
         if (owner != null && owner != verified) resetState()
         owner = verified
         val safeQuantity = quantity.coerceIn(1, MAX_ITEM_QUANTITY)
@@ -161,7 +161,9 @@ class CartViewModel(
                 attempt.fold(
                     onSuccess = { it },
                     onFailure = { error ->
-                        if ((error as? OrdersFailure)?.reason == OrdersFailureReason.STALE_VERSION) {
+                        if (
+                            (error as? OrdersFailure)?.reason == OrdersFailureReason.STALE_VERSION
+                        ) {
                             val freshCart = ordersRepository.openCart().getOrThrow()
                             val freshRevision = resolveDesignRevision(designId) ?: revision
                             ordersRepository
@@ -331,19 +333,23 @@ class CartViewModel(
                     val currentSelected = _uiState.value.selectedAddressId
                     val nextSelected =
                         currentSelected?.takeIf { id -> items.any { it.id == id } }
-                            ?: items.firstOrNull {
-                                it.fields.isDefault &&
+                            ?: items
+                                .firstOrNull {
+                                    it.fields.isDefault &&
+                                        isSupportedMexicoShippingAddress(
+                                            it.fields.country,
+                                            it.fields.postalCode,
+                                        )
+                                }
+                                ?.id
+                            ?: items
+                                .firstOrNull {
                                     isSupportedMexicoShippingAddress(
                                         it.fields.country,
                                         it.fields.postalCode,
                                     )
-                            }?.id
-                            ?: items.firstOrNull {
-                                isSupportedMexicoShippingAddress(
-                                    it.fields.country,
-                                    it.fields.postalCode,
-                                )
-                            }?.id
+                                }
+                                ?.id
                             ?: items.firstOrNull()?.id
                     _uiState.update {
                         it.copy(
@@ -495,19 +501,19 @@ class CartViewModel(
     }
 
     private suspend fun resolveDesignRevision(designId: String): String? =
-        personalizationRepository
-            .design(designId)
-            .getOrNull()
-            ?.etag
-            ?.let(::normalizeDesignRevision)
+        personalizationRepository.design(designId).getOrNull()?.etag?.let(::normalizeDesignRevision)
 
     private suspend fun enrichCartItems(cart: CartSnapshot, epoch: Long, verified: String) {
         if (cart.items.isEmpty()) return
         val existing = _uiState.value.itemVisuals
-        val missingIds = cart.items.map { it.designId }.distinct().filter { id ->
-            val current = existing[id]
-            current == null || current.designRevision == null
-        }
+        val missingIds =
+            cart.items
+                .map { it.designId }
+                .distinct()
+                .filter { id ->
+                    val current = existing[id]
+                    current == null || current.designRevision == null
+                }
         if (missingIds.isEmpty()) return
         val fetched = coroutineScope {
             missingIds
@@ -569,7 +575,9 @@ class CartViewModel(
     }
 
     private fun ensureCheckoutKeyForQuote(quoteId: String): String {
-        val existing = checkoutIdempotencyKey?.takeIf { checkoutQuoteId == quoteId && isValidOrderUuid(it) }
+        val existing = checkoutIdempotencyKey?.takeIf {
+            checkoutQuoteId == quoteId && isValidOrderUuid(it)
+        }
         if (existing != null) return existing
         val created = UUID.randomUUID().toString()
         checkoutQuoteId = quoteId

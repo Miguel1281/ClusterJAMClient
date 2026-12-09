@@ -40,7 +40,8 @@ class OrdersApiContractTest {
                 object : SessionAccess {
                     override suspend fun <T> execute(
                         request: (String) -> Call<T>,
-                    ): Result<Response<T>> = Result.success(request("Bearer customer-jwt").execute())
+                    ): Result<Response<T>> =
+                        Result.success(request("Bearer customer-jwt").execute())
                 }
             val repo =
                 OrdersRepositoryImpl(
@@ -77,7 +78,8 @@ class OrdersApiContractTest {
                     ),
             )
             val added =
-                repo.addCartItem(
+                repo
+                    .addCartItem(
                         cartId = cartId,
                         ifMatch = opened.etag,
                         variantId = variantId,
@@ -143,7 +145,8 @@ class OrdersApiContractTest {
                             }
                           }
                         }
-                        """.trimIndent(),
+                        """
+                            .trimIndent(),
                     ),
             )
             val quote =
@@ -233,7 +236,8 @@ class OrdersApiContractTest {
                           "shipment":{"state":"PENDIENTE","carrier":null,"trackingNumber":null,"dispatchedAt":null,"deliveredAt":null},
                           "paymentId":"$paymentId"
                         }
-                        """.trimIndent(),
+                        """
+                            .trimIndent(),
                     ),
             )
             val order = repo.getOrder(orderId).getOrThrow()
@@ -281,7 +285,8 @@ class OrdersApiContractTest {
                 object : SessionAccess {
                     override suspend fun <T> execute(
                         request: (String) -> Call<T>,
-                    ): Result<Response<T>> = Result.success(request("Bearer customer-jwt").execute())
+                    ): Result<Response<T>> =
+                        Result.success(request("Bearer customer-jwt").execute())
                 }
             val repo =
                 OrdersRepositoryImpl(
@@ -295,9 +300,12 @@ class OrdersApiContractTest {
                 MockResponse()
                     .setResponseCode(422)
                     .setHeader("Content-Type", "application/problem+json")
-                    .setBody("""{"code":"PROFILE_INCOMPLETE","status":422,"title":"Unprocessable"}"""),
+                    .setBody(
+                        """{"code":"PROFILE_INCOMPLETE","status":422,"title":"Unprocessable"}""",
+                    ),
             )
-            val profileFailure = repo.checkout(quoteId, idempotencyKey).exceptionOrNull() as OrdersFailure
+            val profileFailure =
+                repo.checkout(quoteId, idempotencyKey).exceptionOrNull() as OrdersFailure
             assertEquals(OrdersFailureReason.PROFILE_INCOMPLETE, profileFailure.reason)
 
             server.enqueue(
@@ -307,7 +315,8 @@ class OrdersApiContractTest {
                     .setBody("""{"code":"SHIPPING_ADDRESS_CHANGED","status":409}"""),
             )
             val addressFailure =
-                repo.createQuote(cartId, "\"c-$cartId-0\"", DeliveryMode.ENVIO, addressId)
+                repo
+                    .createQuote(cartId, "\"c-$cartId-0\"", DeliveryMode.ENVIO, addressId)
                     .exceptionOrNull() as OrdersFailure
             assertEquals(OrdersFailureReason.SHIPPING_ADDRESS_CHANGED, addressFailure.reason)
 

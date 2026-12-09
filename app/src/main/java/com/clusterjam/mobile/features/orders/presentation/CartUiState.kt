@@ -76,5 +76,10 @@ data class CartUiState(
     }
 
     fun canConfirmCheckout(nowMillis: Long): Boolean =
-        !loading && !busy && !quoting && !checkingOut && hasItems && quoteMatchesSelection(nowMillis)
+        !loading &&
+            !busy &&
+            !quoting &&
+            !checkingOut &&
+            hasItems &&
+            quoteMatchesSelection(nowMillis)
 }

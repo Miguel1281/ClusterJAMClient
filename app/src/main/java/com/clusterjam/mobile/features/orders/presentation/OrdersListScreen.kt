@@ -183,9 +183,7 @@ fun OrdersListScreen(
 private fun OrderSummaryCard(item: OrdersListItem, onClick: () -> Unit) {
     val snapshot = item.snapshot
     val folioText =
-        snapshot?.folio
-            ?: item.ref.folio
-            ?: item.ref.orderId.take(8).uppercase(Locale.ROOT)
+        snapshot?.folio ?: item.ref.folio ?: item.ref.orderId.take(8).uppercase(Locale.ROOT)
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
@@ -255,7 +253,8 @@ private fun OrderSummaryCard(item: OrdersListItem, onClick: () -> Unit) {
                                     stringResource(R.string.orders_card_pay_ready),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = JamColors.Surface,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier =
+                                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
                             }
                         }

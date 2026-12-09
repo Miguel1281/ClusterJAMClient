@@ -359,9 +359,13 @@ interface OrderHistoryStore {
 
 private val DESIGN_REVISION_HEX = Regex("^[0-9a-f]{64}$")
 private val CART_ETAG_PATTERN =
-    Regex("^\"c-[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}-[0-9]+\"$")
+    Regex(
+        "^\"c-[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}-[0-9]+\"$",
+    )
 private val ORDER_ETAG_PATTERN =
-    Regex("^\"o-[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}-[0-9]+\"$")
+    Regex(
+        "^\"o-[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}-[0-9]+\"$",
+    )
 
 fun isValidOrderUuid(value: String): Boolean =
     try {

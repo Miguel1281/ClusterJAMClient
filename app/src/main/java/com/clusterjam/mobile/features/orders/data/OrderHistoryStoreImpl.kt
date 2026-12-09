@@ -12,9 +12,9 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
 /**
- * Stores only lightweight per-user order identifiers (orderId, optional folio, timestamp)
- * so the customer can revisit orders placed on this device. Never persists contact details,
- * addresses, prices, tokens or signed URLs.
+ * Stores only lightweight per-user order identifiers (orderId, optional folio, timestamp) so the
+ * customer can revisit orders placed on this device. Never persists contact details, addresses,
+ * prices, tokens or signed URLs.
  */
 class OrderHistoryStoreImpl internal constructor(createPreferences: () -> SharedPreferences) :
     OrderHistoryStore {
@@ -104,7 +104,8 @@ class OrderHistoryStoreImpl internal constructor(createPreferences: () -> Shared
             JsonParser.parseString(raw)
                 .asJsonArray
                 .mapNotNull { element ->
-                    val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                    val obj =
+                        element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
                     val id =
                         obj.get("orderId")?.asString?.takeIf(::isValidOrderUuid)?.lowercase()
                             ?: return@mapNotNull null

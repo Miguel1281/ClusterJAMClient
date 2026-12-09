@@ -124,16 +124,17 @@ internal fun SignedOrderImage(
         }
         loading = true
         failed = false
-        resolveUrl().fold(
-            onSuccess = {
-                url = it
-                loading = false
-            },
-            onFailure = {
-                failed = true
-                loading = false
-            },
-        )
+        resolveUrl()
+            .fold(
+                onSuccess = {
+                    url = it
+                    loading = false
+                },
+                onFailure = {
+                    failed = true
+                    loading = false
+                },
+            )
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {

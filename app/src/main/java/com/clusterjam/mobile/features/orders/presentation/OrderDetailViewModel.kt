@@ -27,7 +27,8 @@ class OrderDetailViewModel(
     val uiState = _uiState.asStateFlow()
 
     private var owner: String? = savedState[KEY_OWNER] ?: currentOwner()
-    private var activeOrderId: String? = savedState.get<String>(KEY_ORDER_ID)?.takeIf(::isValidOrderUuid)
+    private var activeOrderId: String? =
+        savedState.get<String>(KEY_ORDER_ID)?.takeIf(::isValidOrderUuid)
     private var visible = false
     private var generation = 0L
     private var readJob: Job? = null
@@ -142,8 +143,9 @@ class OrderDetailViewModel(
                         it.copy(
                             loading = false,
                             refreshing = false,
-                            error = (error as? OrdersFailure)?.reason
-                                ?: OrdersFailureReason.UNAVAILABLE,
+                            error =
+                                (error as? OrdersFailure)?.reason
+                                    ?: OrdersFailureReason.UNAVAILABLE,
                         )
                     }
                 },
@@ -160,20 +162,24 @@ class OrderDetailViewModel(
         _uiState.update { it.copy(canceling = true, error = null, notice = null) }
         actionJob = viewModelScope.launch {
             try {
-                val updated = ordersRepository.cancelOrder(current.orderId, current.etag).getOrThrow()
+                val updated =
+                    ordersRepository.cancelOrder(current.orderId, current.etag).getOrThrow()
                 if (!isCurrent(epoch, verified)) return@launch
                 acceptSnapshot(updated, verified, notice = OrderDetailNotice.CANCELLATION_REQUESTED)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                val reason =
-                    (error as? OrdersFailure)?.reason ?: OrdersFailureReason.UNAVAILABLE
+                val reason = (error as? OrdersFailure)?.reason ?: OrdersFailureReason.UNAVAILABLE
                 if (!isCurrent(epoch, verified)) return@launch
                 _uiState.update { it.copy(canceling = false, error = reason) }
                 if (reason == OrdersFailureReason.STALE_VERSION) {
                     val fresh = ordersRepository.getOrder(current.orderId).getOrNull()
                     if (fresh != null && isCurrent(epoch, verified)) {
-                        acceptSnapshot(fresh, verified, notice = OrderDetailNotice.VERSION_REFRESHED)
+                        acceptSnapshot(
+                            fresh,
+                            verified,
+                            notice = OrderDetailNotice.VERSION_REFRESHED,
+                        )
                     }
                 }
             }
@@ -199,15 +205,20 @@ class OrderDetailViewModel(
             result.fold(
                 onSuccess = { previews ->
                     _uiState.update {
-                        it.copy(loadingPreviews = false, linePreviews = previews, previewError = null)
+                        it.copy(
+                            loadingPreviews = false,
+                            linePreviews = previews,
+                            previewError = null,
+                        )
                     }
                 },
                 onFailure = { error ->
                     _uiState.update {
                         it.copy(
                             loadingPreviews = false,
-                            previewError = (error as? OrdersFailure)?.reason
-                                ?: OrdersFailureReason.UNAVAILABLE,
+                            previewError =
+                                (error as? OrdersFailure)?.reason
+                                    ?: OrdersFailureReason.UNAVAILABLE,
                         )
                     }
                 },
@@ -231,8 +242,8 @@ class OrderDetailViewModel(
         lineId: String,
         artifactId: String,
     ): Result<OrderArtifactDownload> {
-        val orderId = activeOrderId
-            ?: return Result.failure(OrdersFailure(OrdersFailureReason.NOT_FOUND))
+        val orderId =
+            activeOrderId ?: return Result.failure(OrdersFailure(OrdersFailureReason.NOT_FOUND))
         if (owner == null || currentOwner() != owner) {
             return Result.failure(OrdersFailure(OrdersFailureReason.SESSION))
         }
@@ -292,7 +303,12 @@ class OrderDetailViewModel(
         pollJob = viewModelScope.launch {
             repeat(maxPollAttempts) {
                 delay(pollIntervalMillis)
-                if (!visible || owner != verified || currentOwner() != verified || activeOrderId != id) {
+                if (
+                    !visible ||
+                        owner != verified ||
+                        currentOwner() != verified ||
+                        activeOrderId != id
+                ) {
                     return@launch
                 }
                 val current = _uiState.value.order

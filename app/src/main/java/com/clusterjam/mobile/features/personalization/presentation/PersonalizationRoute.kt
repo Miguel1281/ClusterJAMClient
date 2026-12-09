@@ -19,7 +19,8 @@ fun PersonalizationRoute(
     onBack: () -> Unit,
     onCatalog: () -> Unit,
     onPickPhoto: () -> Unit,
-    onAddToCart: (suspend (variantId: String, designId: String, quantity: Int) -> Result<Unit>)? = null,
+    onAddToCart: (suspend (variantId: String, designId: String, quantity: Int) -> Result<Unit>)? =
+        null,
     onOpenCart: (() -> Unit)? = null,
 ) {
     val state by model.uiState.collectAsStateWithLifecycle()
@@ -45,7 +46,8 @@ fun PersonalizationRoute(
         }
     }
     fun guarded(action: () -> Unit) {
-        if (state.dirty || state.uncertain || state.busy || cartAdding) confirm = action else action()
+        if (state.dirty || state.uncertain || state.busy || cartAdding) confirm = action
+        else action()
     }
     fun back() = guarded {
         if (state.editor) model.openLibrary()
@@ -97,18 +99,23 @@ fun PersonalizationRoute(
                                     },
                                     onFailure = { error ->
                                         val reason =
-                                            (error as?
+                                            (error
+                                                    as?
                                                     com.clusterjam.mobile.features.orders.domain.OrdersFailure)
                                                 ?.reason
                                         cartFeedbackIsError = true
                                         cartFeedbackRes =
                                             when (reason) {
-                                                com.clusterjam.mobile.features.orders.domain.OrdersFailureReason.CONFLICT ->
-                                                    R.string.design_cart_duplicate
-                                                com.clusterjam.mobile.features.orders.domain.OrdersFailureReason.DESIGN_NOT_READY ->
+                                                com.clusterjam.mobile.features.orders.domain
+                                                    .OrdersFailureReason
+                                                    .CONFLICT -> R.string.design_cart_duplicate
+                                                com.clusterjam.mobile.features.orders.domain
+                                                    .OrdersFailureReason
+                                                    .DESIGN_NOT_READY ->
                                                     R.string.design_cart_not_ready
-                                                com.clusterjam.mobile.features.orders.domain.OrdersFailureReason.NETWORK ->
-                                                    R.string.orders_error_network
+                                                com.clusterjam.mobile.features.orders.domain
+                                                    .OrdersFailureReason
+                                                    .NETWORK -> R.string.orders_error_network
                                                 else -> R.string.orders_error_unavailable
                                             }
                                     },

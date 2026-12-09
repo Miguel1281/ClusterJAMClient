@@ -118,7 +118,9 @@ class NetworkHardeningTest {
             ),
         )
         assertFalse(isProtectedOrdersRequest(request("GET", "api/v1/orders/not-a-uuid"), baseUrl))
-        assertFalse(isProtectedOrdersRequest(request("DELETE", "api/v1/orders/$productId"), baseUrl))
+        assertFalse(
+            isProtectedOrdersRequest(request("DELETE", "api/v1/orders/$productId"), baseUrl),
+        )
     }
 
     @Test

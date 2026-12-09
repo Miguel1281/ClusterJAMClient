@@ -113,8 +113,7 @@ fun AppNavHost(
         if (factory != null) viewModel(factory = factory) else null
     val catalogListViewModel: CatalogListViewModel? =
         if (factory != null) viewModel(factory = factory) else null
-    val cartViewModel: CartViewModel? =
-        if (factory != null) viewModel(factory = factory) else null
+    val cartViewModel: CartViewModel? = if (factory != null) viewModel(factory = factory) else null
     val ordersListViewModel: OrdersListViewModel? =
         if (factory != null) viewModel(factory = factory) else null
     val addressState =
@@ -125,8 +124,7 @@ fun AppNavHost(
         formViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: ProfileFormUiState()
     val catalogState =
         catalogListViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: CatalogListUiState()
-    val cartState =
-        cartViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: CartUiState()
+    val cartState = cartViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: CartUiState()
     LaunchedEffect(formState.snapshot?.revision, formState.isBusy, formState.needsReload) {
         if (!formState.isBusy && !formState.needsReload) {
             formState.snapshot?.let { profileViewModel?.acceptServerProfile(it) }
@@ -606,7 +604,8 @@ fun AppNavHost(
                             onDone = {
                                 model.close()
                                 if (returnToOrder && navController.popBackStack()) {
-                                    // Returned to OrderDetailRoute; lifecycle refresh updates state.
+                                    // Returned to OrderDetailRoute; lifecycle refresh updates
+                                    // state.
                                 } else {
                                     showRoot(Routes.CATALOG)
                                 }
@@ -728,8 +727,9 @@ fun AppNavHost(
                                     ) {
                                         profileViewModel?.acceptServerProfile(saved)
                                         val cameFromCart =
-                                            navController.previousBackStackEntry?.destination?.route ==
-                                                Routes.CART
+                                            navController.previousBackStackEntry
+                                                ?.destination
+                                                ?.route == Routes.CART
                                         val destination =
                                             if (formState.mode == ProfileFormMode.ONBOARDING)
                                                 Routes.CATALOG

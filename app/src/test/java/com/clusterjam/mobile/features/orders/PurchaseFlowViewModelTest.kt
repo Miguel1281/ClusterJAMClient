@@ -42,7 +42,8 @@ class PurchaseFlowViewModelTest {
         val auth = authenticatedAuth()
         val history = MemoryOrderHistoryStore()
         val orders = FakeOrdersRepository(now)
-        val personalization = FakePersonalizationRepository(userId, variantId, designId, revisionHex)
+        val personalization =
+            FakePersonalizationRepository(userId, variantId, designId, revisionHex)
         val profile = FakeProfileRepository(addressId)
 
         val vm =
@@ -101,7 +102,8 @@ class PurchaseFlowViewModelTest {
             }
 
         // Initial order is still RESERVANDO without paymentId
-        orders.currentOrder = sampleOrder(version = 0, step = OrderSagaStep.RESERVANDO, paymentId = null)
+        orders.currentOrder =
+            sampleOrder(version = 0, step = OrderSagaStep.RESERVANDO, paymentId = null)
 
         val vm =
             OrderDetailViewModel(
@@ -366,7 +368,9 @@ class PurchaseFlowViewModelTest {
             idempotencyKey: String,
         ): Result<CheckoutReceipt> {
             checkoutKeys.add(idempotencyKey)
-            failNextCheckout?.let { return Result.failure(OrdersFailure(it)) }
+            failNextCheckout?.let {
+                return Result.failure(OrdersFailure(it))
+            }
             return Result.success(
                 CheckoutReceipt(
                     orderId = orderId,
@@ -433,31 +437,41 @@ class PurchaseFlowViewModelTest {
         override suspend fun templates(productId: String, sizeId: Int, cursor: String?) =
             Result.success(DesignPage<TemplateHeader>(emptyList()))
 
-        override suspend fun template(id: String) = Result.failure<DesignTemplate>(UnsupportedOperationException())
+        override suspend fun template(id: String) =
+            Result.failure<DesignTemplate>(UnsupportedOperationException())
 
-        override suspend fun prints(cursor: String?) = Result.success(DesignPage<PrintArtwork>(emptyList()))
+        override suspend fun prints(cursor: String?) =
+            Result.success(DesignPage<PrintArtwork>(emptyList()))
 
-        override suspend fun designs(cursor: String?) = Result.success(DesignPage<SavedDesign>(emptyList()))
+        override suspend fun designs(cursor: String?) =
+            Result.success(DesignPage<SavedDesign>(emptyList()))
 
-        override suspend fun create(content: DesignContent) = Result.failure<DesignRevision>(UnsupportedOperationException())
+        override suspend fun create(content: DesignContent) =
+            Result.failure<DesignRevision>(UnsupportedOperationException())
 
         override suspend fun replace(id: String, etag: String, content: DesignContent) =
             Result.failure<DesignRevision>(UnsupportedOperationException())
 
-        override suspend fun copy(id: String) = Result.failure<DesignRevision>(UnsupportedOperationException())
+        override suspend fun copy(id: String) =
+            Result.failure<DesignRevision>(UnsupportedOperationException())
 
-        override suspend fun upload(image: UploadImage) = Result.failure<OriginalImage>(UnsupportedOperationException())
+        override suspend fun upload(image: UploadImage) =
+            Result.failure<OriginalImage>(UnsupportedOperationException())
 
-        override suspend fun fileImage(id: String) = Result.failure<SignedDesignImage>(UnsupportedOperationException())
+        override suspend fun fileImage(id: String) =
+            Result.failure<SignedDesignImage>(UnsupportedOperationException())
 
-        override suspend fun printImage(print: PrintArtwork) = Result.failure<SignedDesignImage>(UnsupportedOperationException())
+        override suspend fun printImage(print: PrintArtwork) =
+            Result.failure<SignedDesignImage>(UnsupportedOperationException())
 
-        override suspend fun previews(id: String) = Result.failure<DesignPreviews>(UnsupportedOperationException())
+        override suspend fun previews(id: String) =
+            Result.failure<DesignPreviews>(UnsupportedOperationException())
 
         override suspend fun previewImage(id: String, side: DesignSide, expectedFileId: String) =
             Result.failure<SignedDesignImage>(UnsupportedOperationException())
 
-        override suspend fun analyze(id: String) = Result.failure<DesignAnalysis>(UnsupportedOperationException())
+        override suspend fun analyze(id: String) =
+            Result.failure<DesignAnalysis>(UnsupportedOperationException())
     }
 
     private class FakeProfileRepository(private val addressId: String) : ProfileRepository {

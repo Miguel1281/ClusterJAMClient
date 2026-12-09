@@ -89,8 +89,9 @@ class OrdersRepositoryImpl(
         requireCartEtag(ifMatch)
         val payload = JsonObject()
         if (deliveryMode == DeliveryMode.ENVIO) {
-            val selectedAddress = addressId?.takeIf(::isValidOrderUuid)
-                ?: throw OrdersFailure(OrdersFailureReason.SHIPPING_INVALID_SELECTION)
+            val selectedAddress =
+                addressId?.takeIf(::isValidOrderUuid)
+                    ?: throw OrdersFailure(OrdersFailureReason.SHIPPING_INVALID_SELECTION)
             payload.addProperty("deliveryMode", "ENVIO")
             payload.addProperty("addressId", selectedAddress)
         } else {
@@ -328,17 +329,17 @@ class OrdersRepositoryImpl(
                 deliveredAtMillis = productionJson?.optionalInstant("deliveredAt"),
             )
         val shipmentJson = json.optionalObject("shipment")
-        val shipment =
-            shipmentJson?.let { row ->
-                ShipmentProgress(
-                    state = parseEnum<ShipmentState>(row.text("state")),
-                    carrier = row.optionalText("carrier"),
-                    trackingNumber = row.optionalText("trackingNumber"),
-                    dispatchedAtMillis = row.optionalInstant("dispatchedAt"),
-                    deliveredAtMillis = row.optionalInstant("deliveredAt"),
-                )
-            }
-        val paymentStatus = json.optionalText("paymentStatus")?.let { parseEnum<OrderPaymentStatus>(it) }
+        val shipment = shipmentJson?.let { row ->
+            ShipmentProgress(
+                state = parseEnum<ShipmentState>(row.text("state")),
+                carrier = row.optionalText("carrier"),
+                trackingNumber = row.optionalText("trackingNumber"),
+                dispatchedAtMillis = row.optionalInstant("dispatchedAt"),
+                deliveredAtMillis = row.optionalInstant("deliveredAt"),
+            )
+        }
+        val paymentStatus =
+            json.optionalText("paymentStatus")?.let { parseEnum<OrderPaymentStatus>(it) }
         val createdAt = IsoInstantParser.parseEpochMillis(json.text("createdAt")) ?: invalid()
         return OrderSnapshot(
             orderId = json.uuid("orderId"),
@@ -489,7 +490,9 @@ class OrdersRepositoryImpl(
         text(key).also { if (!isValidOrderUuid(it)) invalid() }.lowercase()
 
     private fun JsonObject.optionalUuid(key: String): String? =
-        optionalText(key)?.let { it.also { value -> if (!isValidOrderUuid(value)) invalid() }.lowercase() }
+        optionalText(key)?.let {
+            it.also { value -> if (!isValidOrderUuid(value)) invalid() }.lowercase()
+        }
 
     private fun JsonObject.objectValue(key: String): JsonObject =
         get(key)?.takeIf { it.isJsonObject }?.asJsonObject ?: invalid()
