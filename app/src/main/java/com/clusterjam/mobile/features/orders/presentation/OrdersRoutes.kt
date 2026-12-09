@@ -89,18 +89,12 @@ fun OrdersListRoute(
         }
     }
 
-    LaunchedEffect(state.openedOrderId) {
-        val id = state.openedOrderId ?: return@LaunchedEffect
-        viewModel.consumeOpenedOrder()
-        onOpenOrder(id)
-    }
-
     OrdersListScreen(
         state = state,
         onRefresh = viewModel::refresh,
+        onSelectStatus = viewModel::selectStatus,
+        onLoadMore = viewModel::loadMore,
         onOpenOrder = onOpenOrder,
-        onLookupInputChange = viewModel::changeLookupInput,
-        onLookupSubmit = viewModel::lookupOrder,
         onExploreCatalog = onExploreCatalog,
     )
 }

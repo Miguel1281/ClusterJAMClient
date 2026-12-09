@@ -124,6 +124,43 @@ class OrdersRepositoryImpl(
         CheckoutReceipt(orderId = orderId, folio = folio, orderUrl = orderUrl)
     }
 
+    override suspend fun listOrders(
+        status: OrderStatus?,
+        page: Int,
+        size: Int,
+    ): Result<OrderHistoryPage> = capture {
+        if (page !in 0..100_000 || size !in 1..100) {
+            throw OrdersFailure(OrdersFailureReason.VALIDATION)
+        }
+        val json = body(request { api.listOrders(it, status?.name, page, size) })
+        val returnedPage = json.integer("page", 0, 100_000).toInt()
+        val returnedSize = json.integer("size", 1, 100).toInt()
+        val total = json.integer("total", 0, Long.MAX_VALUE)
+        val orders =
+            json.objects("orders").map { row ->
+                val currency = row.text("currency")
+                if (currency != "MXN") invalid()
+                val createdAt =
+                    IsoInstantParser.parseEpochMillis(row.text("createdAt")) ?: invalid()
+                OrderSummary(
+                    orderId = row.uuid("orderId"),
+                    folio = row.text("folio"),
+                    status = parseEnum<OrderStatus>(row.text("status")),
+                    totalCents = row.integer("totalCents", 1, MAX_SAFE_CENTS),
+                    currency = currency,
+                    createdAtMillis = createdAt,
+                    version = row.integer("version", 0).toInt(),
+                    productionPending = row.flag("productionPending"),
+                )
+            }
+        OrderHistoryPage(
+            orders = orders,
+            page = returnedPage,
+            size = returnedSize,
+            total = total,
+        )
+    }
+
     override suspend fun getOrder(orderId: String): Result<OrderSnapshot> = capture {
         requireUuid(orderId)
         parseOrder(request { api.getOrder(it, orderId) }).also {

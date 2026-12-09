@@ -246,6 +246,7 @@ class OrdersApiContractTest {
             assertTrue(order.canCancel)
             assertEquals("\"o-$orderId-2\"", order.etag)
             assertEquals(ShipmentState.PENDIENTE, order.shipment?.state)
+            assertEquals("/api/v1/orders/$orderId", server.takeRequest().path)
 
             // 6. Approved line previews and temporary download URL
             server.enqueue(
@@ -258,6 +259,10 @@ class OrdersApiContractTest {
             )
             val previews = repo.getOrderLinePreviews(orderId, lineId).getOrThrow()
             assertEquals(OrderPreviewFace.FRENTE, previews.previews.single().face)
+            assertEquals(
+                "/api/v1/orders/$orderId/lines/$lineId/previews",
+                server.takeRequest().path,
+            )
 
             server.enqueue(
                 MockResponse()
@@ -270,6 +275,46 @@ class OrdersApiContractTest {
             val download = repo.getOrderPreviewDownload(orderId, lineId, artifactId).getOrThrow()
             assertTrue(download.downloadUrl.startsWith("https://"))
             assertFalse(download.toString().contains("token=abc"))
+            assertEquals(
+                "/api/v1/orders/$orderId/lines/$lineId/artifacts/$artifactId/download",
+                server.takeRequest().path,
+            )
+
+            // 7. List owned orders history with status filter and pagination
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody(
+                        """
+                        {
+                          "orders":[{
+                            "orderId":"$orderId",
+                            "folio":"CJ-2026-0001",
+                            "status":"CONFIRMADO",
+                            "totalCents":37600,
+                            "currency":"MXN",
+                            "createdAt":"2026-12-09T18:01:00Z",
+                            "version":4,
+                            "productionPending":true
+                          }],
+                          "page":0,
+                          "size":20,
+                          "total":1
+                        }
+                        """
+                            .trimIndent(),
+                    ),
+            )
+            val historyPage =
+                repo.listOrders(status = OrderStatus.CONFIRMADO, page = 0, size = 20).getOrThrow()
+            assertEquals(1L, historyPage.total)
+            assertFalse(historyPage.hasMore)
+            assertEquals("CJ-2026-0001", historyPage.orders.single().folio)
+            assertTrue(historyPage.orders.single().productionPending)
+            val listReq = server.takeRequest()
+            assertEquals("GET", listReq.method)
+            assertEquals("/api/v1/orders?status=CONFIRMADO&page=0&size=20", listReq.path)
         }
     }
 

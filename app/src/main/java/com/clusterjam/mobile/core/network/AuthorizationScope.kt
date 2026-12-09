@@ -151,7 +151,8 @@ internal fun isProtectedOrdersRequest(request: Request, baseUrl: String): Boolea
         "checkouts" -> path.size == 1 && method == "POST"
         "orders" ->
             when {
-                path.size < 2 || !UUID_SEGMENT.matches(path[1]) -> false
+                path.size == 1 -> method == "GET"
+                !UUID_SEGMENT.matches(path[1]) -> false
                 path.size == 2 -> method == "GET"
                 path.size == 3 && path[2] == "cancellation" -> method == "POST"
                 path.size == 3 && path[2] == "updates" -> method == "GET"

@@ -9,6 +9,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface OrdersApiService {
     @POST("api/v1/carts")
@@ -64,6 +65,14 @@ interface OrdersApiService {
         @Header("Authorization") authorization: String,
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body body: JsonObject,
+    ): Call<JsonObject>
+
+    @GET("api/v1/orders")
+    fun listOrders(
+        @Header("Authorization") authorization: String,
+        @Query("status") status: String?,
+        @Query("page") page: Int,
+        @Query("size") size: Int,
     ): Call<JsonObject>
 
     @GET("api/v1/orders/{orderId}")

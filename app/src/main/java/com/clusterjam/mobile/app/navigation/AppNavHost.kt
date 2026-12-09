@@ -100,7 +100,6 @@ fun AppNavHost(
                     personalizationRepository = container.personalizationRepository,
                     ordersRepository = container.ordersRepository,
                     orderUpdatesClient = container.orderUpdatesClient,
-                    orderHistoryStore = container.orderHistoryStore,
                 )
             }
         } else null

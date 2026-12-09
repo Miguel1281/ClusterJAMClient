@@ -23,7 +23,6 @@ class CartViewModel(
     private val ordersRepository: OrdersRepository,
     private val personalizationRepository: PersonalizationRepository,
     private val profileRepository: ProfileRepository,
-    private val orderHistoryStore: OrderHistoryStore,
     private val auth: AuthRepository,
     private val savedState: SavedStateHandle = SavedStateHandle(),
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
@@ -434,14 +433,6 @@ class CartViewModel(
             try {
                 val receipt = ordersRepository.checkout(quote.quoteId, key).getOrThrow()
                 if (!isCurrent(epoch, verified)) return@launch
-                orderHistoryStore.record(
-                    verified,
-                    TrackedOrderRef(
-                        orderId = receipt.orderId,
-                        folio = receipt.folio,
-                        addedAtMillis = nowMillis(),
-                    ),
-                )
                 clearCheckoutKey()
                 _uiState.update {
                     it.copy(
