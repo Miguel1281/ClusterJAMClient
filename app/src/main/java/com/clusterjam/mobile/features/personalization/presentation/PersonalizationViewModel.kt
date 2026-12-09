@@ -418,7 +418,16 @@ class PersonalizationViewModel(
         pendingPhoto = null
         val epoch = ++generation
         writesDraft = false
-        _uiState.update { it.copy(busy = true, uploading = true, error = null, notice = null) }
+        previewJob?.cancel()
+        _uiState.update {
+            it.copy(
+                busy = true,
+                uploading = true,
+                previewChecking = false,
+                error = null,
+                notice = null,
+            )
+        }
         writeJob = viewModelScope.launch {
             try {
                 val image = imageReader.read(picked.uri).getOrThrow()

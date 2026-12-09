@@ -36,6 +36,7 @@ class PersonalizationViewModelTest {
             Result.success(DesignRevision(document, Designs.newTag))
         }
         var previewVersion = 1
+        var previewsReady = true
 
         override suspend fun templates(productId: String, sizeId: Int, cursor: String?) =
             Result.success(
@@ -82,7 +83,9 @@ class PersonalizationViewModelTest {
         override suspend fun printImage(print: PrintArtwork) = fileImage(print.thumbnailId)
 
         override suspend fun previews(id: String) =
-            Result.success(DesignPreviews(id, previewVersion, true, Designs.fileId, Designs.fileId))
+            Result.success(
+                DesignPreviews(id, previewVersion, previewsReady, Designs.fileId, Designs.fileId),
+            )
 
         override suspend fun previewImage(id: String, side: DesignSide, expectedFileId: String) =
             fileImage(expectedFileId)
@@ -226,6 +229,32 @@ class PersonalizationViewModelTest {
         repo.previewVersion = 2
         model.checkPreviews()
         assertTrue(model.uiState.value.conflict)
+        model.onHidden()
+    }
+
+    @Test
+    fun aRejectedPhotoStopsThePreviousPreviewWaitAndAllowsManualRefresh() = runTest {
+        val repo = Repository().apply { previewsReady = false }
+        val model =
+            PersonalizationViewModel(
+                repo,
+                auth(),
+                PersonalizationImageReader {
+                    Result.failure(
+                        PersonalizationFailure(PersonalizationFailureReason.INVALID_IMAGE),
+                    )
+                },
+            )
+        model.openDesign(Designs.designId)
+        model.onVisible()
+        assertTrue(model.uiState.value.previewChecking)
+        assertTrue(model.beginPhotoPick())
+        model.onPhotoPicked("content://photos/rejected")
+        assertEquals(PersonalizationFailureReason.INVALID_IMAGE, model.uiState.value.error)
+        assertFalse(model.uiState.value.previewChecking)
+        repo.previewsReady = true
+        model.checkPreviews()
+        assertTrue(model.uiState.value.previews?.ready == true)
         model.onHidden()
     }
 
