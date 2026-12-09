@@ -2,7 +2,7 @@ package com.clusterjam.mobile.features.personalization.data
 
 import android.content.ContentResolver
 import android.graphics.BitmapFactory
-import android.net.Uri
+import androidx.core.net.toUri
 import com.clusterjam.mobile.features.personalization.domain.*
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
@@ -14,7 +14,7 @@ class AndroidPersonalizationImageReader(private val resolver: ContentResolver) :
     override suspend fun read(uri: String): Result<UploadImage> =
         withContext(Dispatchers.IO) {
             try {
-                val content = Uri.parse(uri)
+                val content = uri.toUri()
                 require(content.scheme == "content")
                 val bytes =
                     resolver.openInputStream(content)?.use { input ->

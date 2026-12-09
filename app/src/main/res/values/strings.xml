@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="app_name">Cluster JAM</string>
     <string name="auth_show_password">Mostrar contraseña</string>
     <string name="auth_hide_password">Ocultar contraseña</string>
@@ -28,7 +28,11 @@
     <string name="auth_error_credentials">Correo o contraseña incorrectos.</string>
     <string name="auth_error_storage_open">No se pudo abrir el almacenamiento seguro. Reintenta o limpia la sesión local.</string>
     <string name="auth_error_storage_read">No se pudo leer la sesión guardada. Reintenta o limpia la sesión local.</string>
-    <string name="auth_retry_after">Podrás reintentar en %1$d segundos.</string>
+    <plurals name="auth_retry_after">
+        <item quantity="one">Podrás reintentar en %1$d segundo.</item>
+        <item quantity="many">Podrás reintentar en %1$d segundos.</item>
+        <item quantity="other">Podrás reintentar en %1$d segundos.</item>
+    </plurals>
     <string name="auth_error_email_not_confirmed">Confirma tu correo antes de iniciar sesión.</string>
     <string name="auth_error_confirmation_code">El código de confirmación es inválido, expiró o ya fue utilizado. Solicita otro.</string>
     <string name="auth_error_confirmation_not_allowed">No se puede confirmar esta cuenta. Revisa el correo o intenta iniciar sesión.</string>
@@ -41,7 +45,6 @@
     <string name="auth_confirmation_enter_again">Vuelve a ingresar el código. Si ya no lo tienes o expiró, solicita otro; no se enviará automáticamente.</string>
     <string name="auth_confirmation_requested">Si la cuenta puede recibir confirmaciones, recibirás un código. Esta solicitud no garantiza que exista una cuenta ni que el correo haya sido entregado.</string>
     <string name="auth_confirmation_processed">La confirmación fue procesada. Si necesitas iniciar sesión, utiliza tu correo y contraseña.</string>
-    <string name="auth_confirmation_retry_after">Espera %1$d segundos antes de volver a enviar.</string>
     <string name="auth_confirmation_submit">Confirmar y continuar</string>
     <string name="auth_confirmation_confirming">Confirmando…</string>
     <string name="auth_confirmation_resend">Solicitar otro código</string>
@@ -72,9 +75,7 @@
     <string name="auth_validation_request_code">Solicita primero tu código.</string>
     <string name="auth_password_mismatch">Las contraseñas no coinciden.</string>
     <string name="auth_password_hint">Al menos 8 caracteres.</string>
-    <string name="auth_registered_pending">Cuenta creada. Revisa tu correo y confírmalo antes de iniciar sesión.</string>
     <string name="auth_registered_active">Cuenta creada. Ya puedes iniciar sesión.</string>
-    <string name="auth_session_renewed">Sesión renovada.</string>
     <string name="auth_logged_out">Sesión cerrada.</string>
     <string name="auth_logged_out_locally">Se cerró la sesión en este dispositivo, pero no se pudo confirmar el cierre en el servidor.</string>
     <string name="auth_recovery_requested">Solicitud recibida. Revisa tu bandeja de entrada y el correo no deseado. Si no llega un código, revisa la dirección o inténtalo más tarde.</string>
@@ -101,8 +102,6 @@
     <string name="auth_retry">Volver a intentar</string>
     <string name="auth_logout_device">Cerrar sesión en este dispositivo</string>
     <string name="nav_catalog">Catálogo</string>
-    <string name="nav_cart">Carrito</string>
-    <string name="nav_orders">Pedidos</string>
     <string name="nav_profile">Perfil</string>
     <string name="profile_contact_title">Datos de contacto</string>
     <string name="profile_full_name">Nombre completo</string>
@@ -166,7 +165,11 @@
     <string name="address_saved">Dirección guardada.</string>
     <string name="address_default_saved">Dirección predeterminada actualizada.</string>
     <string name="address_deleted">Dirección eliminada.</string>
-    <string name="address_field_invalid">Revisa %1$s: máximo %2$d caracteres y sin caracteres de control.</string>
+    <plurals name="address_field_invalid">
+        <item quantity="one">Revisa %1$s: máximo %2$d carácter y sin caracteres de control.</item>
+        <item quantity="many">Revisa %1$s: máximo %2$d caracteres y sin caracteres de control.</item>
+        <item quantity="other">Revisa %1$s: máximo %2$d caracteres y sin caracteres de control.</item>
+    </plurals>
     <string name="address_label">Etiqueta</string>
     <string name="address_recipient">Nombre del destinatario</string>
     <string name="address_street">Calle</string>

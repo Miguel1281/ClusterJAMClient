@@ -1,9 +1,53 @@
 import com.android.build.api.variant.BuildConfigField
 import java.net.URI
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+abstract class GenerateDebugNetworkSecurityConfig : DefaultTask() {
+    @get:Input abstract val gatewayHost: Property<String>
+    @get:Input abstract val allowHttp: Property<Boolean>
+    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val host = gatewayHost.get()
+        require(Regex("[A-Za-z0-9.:-]+").matches(host))
+        val xml = outputDirectory.file("xml/network_security_config.xml").get().asFile
+        xml.parentFile.mkdirs()
+        val loopbacks =
+            listOf("localhost", "127.0.0.1", "::1")
+                .filterNot { it.equals(host, ignoreCase = true) }
+                .joinToString("\n") { "        <domain includeSubdomains=\"false\">$it</domain>" }
+        xml.writeText(
+            """<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+    <!-- Debug HTTP is limited to the configured gateway and device loopback for local tests. -->
+    <domain-config cleartextTrafficPermitted="${allowHttp.get()}">
+        <domain includeSubdomains="false">$host</domain>
+        <trust-anchors>
+            <certificates src="@raw/cluster_jam_ca" />
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+    <domain-config cleartextTrafficPermitted="true">
+$loopbacks
+    </domain-config>
+</network-security-config>
+""",
+        )
+    }
 }
 
 val distributeApk =
@@ -107,15 +151,19 @@ android {
 
     buildTypes {
         debug {
+            enableUnitTestCoverage = true
             if (distributeApk) signingConfig = signingConfigs.getByName("testing")
         }
         release {
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
+    testCoverage { jacocoVersion = "0.8.14" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -126,7 +174,21 @@ android {
     }
 }
 
+val debugNetworkConfig =
+    tasks.register<GenerateDebugNetworkSecurityConfig>("generateDebugNetworkSecurityConfig") {
+        val gateway = URI(apiBaseUrl)
+        gatewayHost.set(gateway.host.removeSurrounding("[", "]"))
+        allowHttp.set(gateway.scheme == "http")
+        outputDirectory.set(layout.buildDirectory.dir("generated/debugNetworkConfig/res"))
+    }
+
 androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.sources.res?.addGeneratedSourceDirectory(
+            debugNetworkConfig,
+            GenerateDebugNetworkSecurityConfig::outputDirectory,
+        )
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         requireNotNull(variant.buildConfigFields)
             .put(

@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -203,10 +204,13 @@ fun ClusterJamApp(
                                     FeedbackTone.Error,
                                 )
                                 if (remaining > 0) {
+                                    val seconds =
+                                        remaining / 1000 + if (remaining % 1000 > 0) 1 else 0
                                     Text(
-                                        stringResource(
-                                            R.string.auth_retry_after,
-                                            remaining / 1000 + if (remaining % 1000 > 0) 1 else 0,
+                                        pluralStringResource(
+                                            R.plurals.auth_retry_after,
+                                            seconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                                            seconds,
                                         ),
                                     )
                                 }

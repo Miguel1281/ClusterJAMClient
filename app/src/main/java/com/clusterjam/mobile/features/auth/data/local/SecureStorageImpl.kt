@@ -1,5 +1,6 @@
 package com.clusterjam.mobile.features.auth.data.local
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -78,6 +79,7 @@ class SecureStorageImpl internal constructor(createPreferences: () -> SharedPref
             AuthSession(AuthIdentity(userId, email), access, refresh, expiresAt)
         }
 
+    @SuppressLint("UseKtx") // KTX edit discards commit failure; logout must report it.
     override fun clear() =
         storageOperation(StorageAction.CLEAR) {
             if (!preferences.edit().clear().commit()) {

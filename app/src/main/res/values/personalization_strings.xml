@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="design_back">Volver</string>
     <string name="design_library">Mis diseños</string>
     <string name="design_editor">Personalizar</string>
