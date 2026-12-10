@@ -352,6 +352,72 @@ class PurchaseFlowViewModelTest {
         }
 
     @Test
+    fun cartViewModelPreloadPopulatesBadgeOnceAndResetsOnUserSwitch() = runTest {
+        val auth = authenticatedAuth()
+        val ordersRepo = FakeOrdersRepository()
+        ordersRepo.seedItem(CartItem(itemId, variantId, designId, 3))
+        val profileRepo = FakeProfileRepository(addressId, secondAddressId)
+        val personalizationRepo =
+            FakePersonalizationRepository(userId, variantId, designId, revisionHex)
+        val vm =
+            CartViewModel(
+                ordersRepository = ordersRepo,
+                personalizationRepository = personalizationRepo,
+                profileRepository = profileRepo,
+                auth = auth,
+                nowMillis = { currentNow },
+            )
+
+        // Disabled preload (before onboarding completes) is a no-op
+        vm.preloadIfNeeded(enabled = false)
+        advanceUntilIdle()
+        assertEquals(0, ordersRepo.openCartCalls)
+        assertEquals(0, vm.uiState.value.cartBadgeCount)
+
+        // Enabled preload loads active cart and exposes badge immediately
+        vm.preloadIfNeeded(enabled = true)
+        advanceUntilIdle()
+        assertEquals(1, ordersRepo.openCartCalls)
+        assertEquals(3, vm.uiState.value.cartBadgeCount)
+
+        // Repeated preload while cart is already loaded is a no-op
+        vm.preloadIfNeeded(enabled = true)
+        advanceUntilIdle()
+        assertEquals(1, ordersRepo.openCartCalls)
+
+        // When unauthenticated, preload does nothing
+        auth.states.value = SessionState.Unauthenticated
+        advanceUntilIdle()
+        vm.preloadIfNeeded(enabled = true)
+        advanceUntilIdle()
+        assertEquals(1, ordersRepo.openCartCalls)
+
+        // When a different user signs in, preload loads the new user's cart
+        auth.states.value =
+            SessionState.Authenticated(
+                VerifiedIdentity(
+                    "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+                    "other@example.com",
+                    AppRole.CLIENT,
+                ),
+            )
+        advanceUntilIdle()
+        vm.preloadIfNeeded(enabled = true)
+        advanceUntilIdle()
+        assertEquals(2, ordersRepo.openCartCalls)
+        assertEquals(3, vm.uiState.value.cartBadgeCount)
+
+        // When screen is already visible, preload is a no-op
+        vm.onVisible()
+        advanceUntilIdle()
+        val callsAfterVisible = ordersRepo.openCartCalls
+        vm.preloadIfNeeded(enabled = true)
+        advanceUntilIdle()
+        assertEquals(callsAfterVisible, ordersRepo.openCartCalls)
+        vm.onHidden()
+    }
+
+    @Test
     fun cartViewModelCoversRefreshFailuresMutationErrorsAndAddressFallbacks() = runTest {
         val auth = authenticatedAuth()
         val ordersRepo = FakeOrdersRepository()
@@ -576,6 +642,7 @@ class PurchaseFlowViewModelTest {
     private inner class FakeOrdersRepository : OrdersRepository {
         private var cartVersion = 0
         private var items = mutableListOf<CartItem>()
+        var openCartCalls = 0
         var failNextOpenCart: OrdersFailureReason? = null
         var failNextAddOnce: OrdersFailureReason? = null
         var failNextUpdate: OrdersFailureReason? = null
@@ -600,9 +667,16 @@ class PurchaseFlowViewModelTest {
                 etag = "\"c-$cartId-$cartVersion\"",
             )
 
-        override suspend fun openCart(): Result<CartSnapshot> =
-            failNextOpenCart?.let { Result.failure(OrdersFailure(it)) }
+        fun seedItem(item: CartItem) {
+            cartVersion++
+            items.add(item)
+        }
+
+        override suspend fun openCart(): Result<CartSnapshot> {
+            openCartCalls++
+            return failNextOpenCart?.let { Result.failure(OrdersFailure(it)) }
                 ?: Result.success(cartSnapshot())
+        }
 
         override suspend fun getCart(cartId: String): Result<CartSnapshot> =
             Result.success(cartSnapshot())

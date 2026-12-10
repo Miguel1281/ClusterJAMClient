@@ -136,6 +136,7 @@ fun AppNavHost(
     val completed =
         profileReady &&
             profileState.snapshot?.profile?.onboardingStatus == OnboardingStatus.COMPLETED
+    CartBadgePreloadEffect(cartViewModel, identity?.userId, completed)
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     if (
@@ -164,12 +165,7 @@ fun AppNavHost(
         }
     }
 
-    fun showRoot(route: String) {
-        navController.navigate(route) {
-            popUpTo(navController.graph.id) { inclusive = true }
-            launchSingleTop = true
-        }
-    }
+    fun showRoot(route: String) = navController.replaceRoot(route)
     fun openForm(mode: ProfileFormMode) {
         formViewModel?.begin(mode)
         navController.navigate(
@@ -303,20 +299,10 @@ fun AppNavHost(
         currentRoute =
             backStackEntry?.destination?.route.takeIf { identity == null || profileReady },
         catalogEnabled = completed,
-        onNavigateToCatalog = { if (completed) showRoot(Routes.CATALOG) },
-        onNavigateToProfile = {
-            navController.navigate(Routes.PROFILE) { launchSingleTop = true }
-        },
-        onNavigateToCart = {
-            if (completed) {
-                navController.navigate(Routes.CART) { launchSingleTop = true }
-            }
-        },
-        onNavigateToOrders = {
-            if (completed) {
-                navController.navigate(Routes.ORDERS) { launchSingleTop = true }
-            }
-        },
+        onNavigateToCatalog = { navController.navigateTopLevelTab(Routes.CATALOG, completed) },
+        onNavigateToProfile = { navController.navigateTopLevelTab(Routes.PROFILE, completed) },
+        onNavigateToCart = { navController.navigateTopLevelTab(Routes.CART, completed) },
+        onNavigateToOrders = { navController.navigateTopLevelTab(Routes.ORDERS, completed) },
         cartBadgeCount = cartState.cartBadgeCount,
     ) { paddingValues ->
         NavHost(
@@ -598,16 +584,11 @@ fun AppNavHost(
                             paymentSheet,
                             onBack = {
                                 model.close()
-                                if (!navController.popBackStack()) showRoot(Routes.CATALOG)
+                                navController.exitPayment(completed)
                             },
                             onDone = {
                                 model.close()
-                                if (returnToOrder && navController.popBackStack()) {
-                                    // Returned to OrderDetailRoute; lifecycle refresh updates
-                                    // state.
-                                } else {
-                                    showRoot(Routes.CATALOG)
-                                }
+                                navController.exitPayment(completed, returnToOrder)
                             },
                         )
                     } else

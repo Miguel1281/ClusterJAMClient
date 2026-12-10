@@ -74,6 +74,11 @@ class CartViewModel(
         refresh()
     }
 
+    fun preloadIfNeeded(enabled: Boolean = true) {
+        if (!enabled || visible || _uiState.value.cart != null || _uiState.value.loading) return
+        refresh()
+    }
+
     fun onHidden() {
         visible = false
         readJob?.cancel()
