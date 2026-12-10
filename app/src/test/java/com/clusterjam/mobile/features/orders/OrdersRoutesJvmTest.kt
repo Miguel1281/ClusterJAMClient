@@ -5,16 +5,28 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import coil.ImageLoader
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.app.di.ViewModelFactories
+import com.clusterjam.mobile.app.navigation.CartBadgePreloadEffect
 import com.clusterjam.mobile.app.navigation.MainScaffold
 import com.clusterjam.mobile.app.navigation.Routes
+import com.clusterjam.mobile.app.navigation.exitPayment
+import com.clusterjam.mobile.app.navigation.navigateTopLevelTab
+import com.clusterjam.mobile.app.navigation.replaceRoot
+import com.clusterjam.mobile.app.navigation.resolvePaymentFallbackRoute
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.features.auth.domain.model.AppRole
 import com.clusterjam.mobile.features.auth.domain.model.SessionState
@@ -349,6 +361,128 @@ class OrdersRoutesJvmTest {
         class UnknownVm : ViewModel()
         assertThrows(IllegalArgumentException::class.java) {
             factory.create(UnknownVm::class.java)
+        }
+    }
+
+    @Test
+    fun topLevelNavigationPreventsTabStackingAndResolvesPaymentFallback() {
+        assertEquals(Routes.ORDERS, resolvePaymentFallbackRoute(catalogEnabled = true))
+        assertEquals(Routes.PROFILE_GATE, resolvePaymentFallbackRoute(catalogEnabled = false))
+
+        lateinit var nav: NavHostController
+        val cartVm =
+            CartViewModel(
+                ordersRepository = StubOrdersRepository(),
+                personalizationRepository = StubPersonalizationRepository(),
+                profileRepository = StubProfileRepository(),
+                auth = auth(),
+                nowMillis = { now },
+            )
+        var completedState by androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            CartBadgePreloadEffect(cartViewModel = null, userId = null, completed = false)
+            CartBadgePreloadEffect(
+                cartViewModel = cartVm,
+                userId = userId,
+                completed = completedState,
+            )
+            nav = rememberNavController()
+            NavHost(navController = nav, startDestination = Routes.PROFILE_GATE) {
+                composable(Routes.PROFILE_GATE) {}
+                composable(Routes.CATALOG) {}
+                composable(Routes.CART) {}
+                composable(Routes.ORDERS) {}
+                composable(Routes.ORDER_DETAIL) {}
+                composable(Routes.PAYMENT) {}
+                composable(Routes.PROFILE) {}
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(0, cartVm.uiState.value.cartBadgeCount)
+        compose.runOnIdle { completedState = true }
+        compose.waitForIdle()
+        assertEquals(2, cartVm.uiState.value.cartBadgeCount)
+
+        // Before onboarding completes, Catalog/Cart/Orders are blocked, Profile replaces root
+        compose.runOnIdle {
+            nav.navigateTopLevelTab(Routes.CATALOG, catalogEnabled = false)
+            nav.navigateTopLevelTab(Routes.CART, catalogEnabled = false)
+            nav.navigateTopLevelTab(Routes.ORDERS, catalogEnabled = false)
+            assertEquals(Routes.PROFILE_GATE, nav.currentBackStackEntry?.destination?.route)
+            nav.navigateTopLevelTab(Routes.PROFILE, catalogEnabled = false)
+            assertEquals(Routes.PROFILE, nav.currentBackStackEntry?.destination?.route)
+            assertNull(nav.previousBackStackEntry)
+        }
+
+        // Without Catalog in back stack, navigating to Orders replaces root cleanly
+        compose.runOnIdle {
+            nav.navigateTopLevelTab(Routes.ORDERS, catalogEnabled = true)
+            assertEquals(Routes.ORDERS, nav.currentBackStackEntry?.destination?.route)
+            assertNull(nav.previousBackStackEntry)
+        }
+
+        // Once Catalog is root, switching Cart -> Orders -> Profile keeps only [CATALOG, activeTab]
+        compose.runOnIdle {
+            nav.navigateTopLevelTab(Routes.CATALOG, catalogEnabled = true)
+            assertEquals(Routes.CATALOG, nav.currentBackStackEntry?.destination?.route)
+            assertNull(nav.previousBackStackEntry)
+
+            // Tapping active tab again is a no-op
+            nav.navigateTopLevelTab(Routes.CATALOG, catalogEnabled = true)
+            assertEquals(Routes.CATALOG, nav.currentBackStackEntry?.destination?.route)
+
+            nav.navigateTopLevelTab(Routes.CART, catalogEnabled = true)
+            assertEquals(Routes.CART, nav.currentBackStackEntry?.destination?.route)
+            assertEquals(Routes.CATALOG, nav.previousBackStackEntry?.destination?.route)
+
+            nav.navigateTopLevelTab(Routes.ORDERS, catalogEnabled = true)
+            assertEquals(Routes.ORDERS, nav.currentBackStackEntry?.destination?.route)
+            assertEquals(Routes.CATALOG, nav.previousBackStackEntry?.destination?.route)
+
+            nav.navigateTopLevelTab(Routes.PROFILE, catalogEnabled = true)
+            assertEquals(Routes.PROFILE, nav.currentBackStackEntry?.destination?.route)
+            assertEquals(Routes.CATALOG, nav.previousBackStackEntry?.destination?.route)
+
+            // Same tab tap is a no-op
+            nav.navigateTopLevelTab(Routes.PROFILE, catalogEnabled = true)
+            assertEquals(Routes.PROFILE, nav.currentBackStackEntry?.destination?.route)
+
+            // System back returns directly to Catalog instead of cycling previous tabs
+            assertTrue(nav.popBackStack())
+            assertEquals(Routes.CATALOG, nav.currentBackStackEntry?.destination?.route)
+            assertNull(nav.previousBackStackEntry)
+
+            // Switching from Cart back to Catalog clears stack cleanly
+            nav.navigateTopLevelTab(Routes.CART, catalogEnabled = true)
+            nav.navigateTopLevelTab(Routes.CATALOG, catalogEnabled = true)
+            assertEquals(Routes.CATALOG, nav.currentBackStackEntry?.destination?.route)
+            assertNull(nav.previousBackStackEntry)
+
+            // Direct replaceRoot helper
+            nav.replaceRoot(Routes.ORDERS)
+            assertEquals(Routes.ORDERS, nav.currentBackStackEntry?.destination?.route)
+            assertNull(nav.previousBackStackEntry)
+
+            // Payment exit with OrderDetail behind it pops back to OrderDetail
+            nav.navigate(Routes.orderDetail(orderId))
+            nav.navigate(Routes.payment(paymentId))
+            nav.exitPayment(catalogEnabled = true, returnToOrder = true)
+            assertEquals(Routes.ORDER_DETAIL, nav.currentBackStackEntry?.destination?.route)
+
+            // Payment exit with returnToOrder=false replaces root with Orders
+            nav.navigate(Routes.payment(paymentId))
+            nav.exitPayment(catalogEnabled = true, returnToOrder = false)
+            assertEquals(Routes.ORDERS, nav.currentBackStackEntry?.destination?.route)
+            assertNull(nav.previousBackStackEntry)
+
+            // Payment exit with empty back stack (process death) falls back to Orders or Gate
+            nav.replaceRoot(Routes.payment(paymentId))
+            nav.exitPayment(catalogEnabled = true)
+            assertEquals(Routes.ORDERS, nav.currentBackStackEntry?.destination?.route)
+
+            nav.replaceRoot(Routes.payment(paymentId))
+            nav.exitPayment(catalogEnabled = false)
+            assertEquals(Routes.PROFILE_GATE, nav.currentBackStackEntry?.destination?.route)
         }
     }
 
