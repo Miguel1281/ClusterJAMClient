@@ -3,6 +3,7 @@ package com.clusterjam.mobile.features.orders.presentation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -24,13 +26,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.ImageLoader
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.core.ui.components.BackNavigationButton
+import com.clusterjam.mobile.core.ui.components.BottomFeedbackHost
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.LabeledDetail
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
-import com.clusterjam.mobile.core.ui.components.StatusMessage
+import com.clusterjam.mobile.core.ui.components.ProvideFeedbackHost
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
 import com.clusterjam.mobile.features.orders.domain.*
@@ -52,6 +59,18 @@ fun OrderDetailScreen(
         },
 ) {
     var confirmCancel by remember { mutableStateOf(false) }
+    val feedback =
+        state.error?.let(::ordersErrorRes)
+            ?: when (state.notice) {
+                OrderDetailNotice.CANCELLATION_REQUESTED ->
+                    R.string.order_detail_notice_cancel_requested
+                OrderDetailNotice.VERSION_REFRESHED -> R.string.order_detail_notice_refreshed
+                null -> null
+            }
+    TransientFeedback(
+        feedback?.let { stringResource(it) },
+        tone = if (state.error != null) FeedbackTone.Error else FeedbackTone.Info,
+    )
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -62,12 +81,7 @@ fun OrderDetailScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("orderDetailBack")) {
-                    Icon(
-                        painterResource(R.drawable.ic_arrow_back),
-                        stringResource(R.string.order_detail_back),
-                    )
-                }
+                BackNavigationButton(onBack, modifier = Modifier.testTag("orderDetailBack"))
                 Text(
                     stringResource(R.string.order_detail_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -101,29 +115,6 @@ fun OrderDetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                }
-
-                state.error?.let { reason ->
-                    StatusMessage(
-                        message = stringResource(ordersErrorRes(reason)),
-                        tone = FeedbackTone.Error,
-                        action = {
-                            TextButton(onClick = onRefresh) {
-                                Text(stringResource(R.string.order_detail_refresh))
-                            }
-                        },
-                    )
-                }
-
-                state.notice?.let { notice ->
-                    val textRes =
-                        when (notice) {
-                            OrderDetailNotice.CANCELLATION_REQUESTED ->
-                                R.string.order_detail_notice_cancel_requested
-                            OrderDetailNotice.VERSION_REFRESHED ->
-                                R.string.order_detail_notice_refreshed
-                        }
-                    StatusMessage(message = stringResource(textRes), tone = FeedbackTone.Info)
                 }
 
                 state.order?.let { order ->
@@ -391,9 +382,9 @@ private fun OrderLiveBanner(order: OrderSnapshot) {
     }
 
     if (order.productionPending) {
-        StatusMessage(
-            message = stringResource(R.string.order_detail_production_pending),
-            tone = FeedbackTone.Info,
+        Text(
+            stringResource(R.string.order_detail_production_pending),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -720,74 +711,118 @@ private fun OrderPreviewsDialog(
 ) {
     var selectedFace by remember(lineId) { mutableStateOf(OrderPreviewFace.FRENTE) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.order_previews_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                when {
-                    loading -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text(stringResource(R.string.order_previews_loading))
-                        }
-                    }
-                    error != null -> {
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        ProvideFeedbackHost {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Box(
+                    Modifier.matchParentSize().pointerInput(onDismiss) {
+                        detectTapGestures { onDismiss() }
+                    },
+                )
+                Surface(
+                    modifier =
+                        Modifier.align(Alignment.Center)
+                            .padding(horizontal = 24.dp)
+                            .widthIn(max = 560.dp)
+                            .fillMaxWidth()
+                            .pointerInput(Unit) { detectTapGestures {} },
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Column(Modifier.padding(24.dp)) {
                         Text(
-                            stringResource(ordersErrorRes(error)),
-                            color = MaterialTheme.colorScheme.error,
+                            stringResource(R.string.order_previews_title),
+                            style = MaterialTheme.typography.headlineSmall,
                         )
-                    }
-                    previews == null || previews.previews.isEmpty() -> {
-                        Text(stringResource(R.string.order_previews_empty))
-                    }
-                    else -> {
-                        val availableFaces = previews.previews.map { it.face }.distinct()
-                        val effectiveFace =
-                            if (selectedFace in availableFaces) selectedFace
-                            else availableFaces.first()
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            availableFaces.forEach { face ->
-                                FilterChip(
-                                    selected = face == effectiveFace,
-                                    onClick = { selectedFace = face },
-                                    label = {
-                                        Text(
-                                            stringResource(
-                                                if (face == OrderPreviewFace.FRENTE) {
-                                                    R.string.order_previews_front
-                                                } else {
-                                                    R.string.order_previews_back
+                        Spacer(Modifier.height(16.dp))
+                        Box(
+                            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                when {
+                                    loading -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                Modifier.size(20.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Text(stringResource(R.string.order_previews_loading))
+                                        }
+                                    }
+                                    error != null -> Unit
+                                    previews == null || previews.previews.isEmpty() -> {
+                                        Text(stringResource(R.string.order_previews_empty))
+                                    }
+                                    else -> {
+                                        val availableFaces =
+                                            previews.previews.map { it.face }.distinct()
+                                        val effectiveFace =
+                                            if (selectedFace in availableFaces) selectedFace
+                                            else availableFaces.first()
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            availableFaces.forEach { face ->
+                                                FilterChip(
+                                                    selected = face == effectiveFace,
+                                                    onClick = { selectedFace = face },
+                                                    label = {
+                                                        Text(
+                                                            stringResource(
+                                                                if (
+                                                                    face == OrderPreviewFace.FRENTE
+                                                                ) {
+                                                                    R.string.order_previews_front
+                                                                } else {
+                                                                    R.string.order_previews_back
+                                                                },
+                                                            ),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
+                                        val artifact =
+                                            previews.previews.firstOrNull {
+                                                it.face == effectiveFace
+                                            }
+                                        if (artifact != null) {
+                                            SignedOrderImage(
+                                                cacheKey =
+                                                    "${previews.orderId}:$lineId:${artifact.artifactId}",
+                                                contentDescription =
+                                                    stringResource(R.string.order_previews_title),
+                                                imageLoader = imageLoader,
+                                                resolveUrl = {
+                                                    resolvePreviewDownload(
+                                                        lineId,
+                                                        artifact.artifactId,
+                                                    )
                                                 },
-                                            ),
-                                        )
-                                    },
-                                )
+                                                modifier = Modifier.fillMaxWidth().height(260.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
-                        val artifact = previews.previews.firstOrNull { it.face == effectiveFace }
-                        if (artifact != null) {
-                            SignedOrderImage(
-                                cacheKey = "${previews.orderId}:$lineId:${artifact.artifactId}",
-                                contentDescription = stringResource(R.string.order_previews_title),
-                                imageLoader = imageLoader,
-                                resolveUrl = {
-                                    resolvePreviewDownload(lineId, artifact.artifactId)
-                                },
-                                modifier = Modifier.fillMaxWidth().height(260.dp),
-                            )
+                        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                            Text(stringResource(R.string.order_previews_close))
                         }
                     }
                 }
+                TransientFeedback(
+                    error?.takeUnless { loading }?.let { stringResource(ordersErrorRes(it)) },
+                    tone = FeedbackTone.Error,
+                )
+                BottomFeedbackHost(Modifier.align(Alignment.BottomCenter))
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.order_previews_close))
-            }
-        },
-    )
+        }
+    }
 }

@@ -311,9 +311,6 @@ class OrdersScreensJvmTest {
                     notice = CartNotice.QUOTE_EXPIRED,
                 )
         }
-        compose
-            .onNodeWithTag("cartList")
-            .performScrollToNode(hasText(str(R.string.cart_address_unsupported)))
         compose.onNodeWithText(str(R.string.cart_address_unsupported)).assertExists()
 
         // Valid quote + confirm checkout button
@@ -346,7 +343,7 @@ class OrdersScreensJvmTest {
             .performScrollToNode(hasText(str(R.string.cart_quote_requote)))
         compose.onNodeWithText(str(R.string.cart_quote_requote)).assertExists()
 
-        // Error banners with recovery actions
+        // Error feedback and the corresponding recovery actions
         compose.runOnIdle {
             state = state.copy(error = OrdersFailureReason.PROFILE_INCOMPLETE, notice = null)
         }
@@ -359,9 +356,6 @@ class OrdersScreensJvmTest {
         compose.runOnIdle {
             state = state.copy(error = OrdersFailureReason.SHIPPING_UNSUPPORTED_ADDRESS)
         }
-        compose
-            .onNodeWithTag("cartList")
-            .performScrollToNode(hasText(str(R.string.orders_error_shipping_unsupported)))
         compose.onNodeWithText(str(R.string.orders_error_shipping_unsupported)).assertExists()
     }
 

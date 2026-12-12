@@ -230,7 +230,7 @@ requiere cinco dígitos ASCII y abre teclado numérico. Las tarjetas y resúmene
 direcciones de perfil, carrito, cotización y pedido identifican cada dato con su etiqueta.
 
 En perfil, el nombre admite hasta 80 caracteres, con letras, acentos, espacios,
-apóstrofos y guiones. El teléfono permite entre 7 y 15 dígitos y usa teclado numérico;
+apóstrofos y guiones. El teléfono requiere 10 dígitos ASCII y usa teclado numérico;
 el correo de contacto y registro tiene un máximo de 128 caracteres. Los campos
 obligatorios rechazan valores en blanco y los nombres/direcciones normalizan espacios.
 Login y recuperación conservan el límite de correo de 254 caracteres para no bloquear

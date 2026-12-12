@@ -267,7 +267,6 @@ class PersonalizationScreenJvmTest {
         assertTrue(analyzed)
         scroll(label(R.string.design_estimate_hint))
         compose.onNodeWithText(label(R.string.design_estimate_hint)).assertIsDisplayed()
-        scroll(label(R.string.design_resolution_warning))
         compose.onNodeWithText(label(R.string.design_resolution_warning)).assertIsDisplayed()
         click(R.string.design_copy)
         assertTrue(copied)
@@ -296,7 +295,7 @@ class PersonalizationScreenJvmTest {
         compose.runOnIdle {
             state = editor.copy(uncertain = true, notice = PersonalizationNotice.UNCERTAIN)
         }
-        click(R.string.design_review_library)
+        compose.onNodeWithTag("designBack").performClick()
         assertTrue(reviewed)
         compose.onNodeWithTag("saveDesign").assertIsNotEnabled()
     }
@@ -320,7 +319,6 @@ class PersonalizationScreenJvmTest {
             )
         for ((reason, message) in messages) {
             compose.runOnIdle { state = PersonalizationUiState(error = reason) }
-            scroll(label(message))
             compose.onNodeWithText(label(message)).assertExists()
             click(R.string.design_retry)
         }
@@ -338,7 +336,6 @@ class PersonalizationScreenJvmTest {
                 PersonalizationNotice.PREVIEW_PENDING to R.string.design_preview_pending,
             )) {
             compose.runOnIdle { state = PersonalizationUiState(notice = notice) }
-            scroll(label(message))
             compose.onNodeWithText(label(message)).assertExists()
         }
     }

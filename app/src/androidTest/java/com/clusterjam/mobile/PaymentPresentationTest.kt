@@ -17,6 +17,7 @@ import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.features.payments.domain.*
 import com.clusterjam.mobile.features.payments.presentation.*
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +37,7 @@ class PaymentPresentationTest {
     @Test
     fun paymentConfirmationAndSuccessRemainDistinct() {
         var state by mutableStateOf(PaymentUiState(summary, loading = false))
+        var completions = 0
         compose.setContent {
             ClusterJAMClientTheme {
                 Surface(Modifier.fillMaxSize()) {
@@ -44,6 +46,7 @@ class PaymentPresentationTest {
                         onPay = { state = state.copy(confirming = true) },
                         onRefresh = {},
                         onBack = {},
+                        onDone = { completions++ },
                         demo = true,
                     )
                 }
@@ -61,8 +64,10 @@ class PaymentPresentationTest {
             state = PaymentUiState(summary.copy(status = PaymentStatus.PAGADO), loading = false)
         }
         compose.onNodeWithText("Pago confirmado.").assertIsDisplayed()
-        compose.onNodeWithText("Volver al catálogo").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Volver al catálogo").assertDoesNotExist()
         screenshot("payment-confirmed")
+        compose.onNodeWithContentDescription("Volver").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, completions) }
     }
 
     @Test

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.features.auth.domain.model.AuthFailure
+import com.clusterjam.mobile.features.auth.domain.model.SessionState
+import com.clusterjam.mobile.features.auth.domain.model.VerifiedIdentity
 import com.clusterjam.mobile.features.auth.domain.repository.AuthRepository
 import com.clusterjam.mobile.features.auth.domain.validation.AuthValidator
 import com.clusterjam.mobile.features.auth.presentation.AuthMessage
@@ -20,12 +22,14 @@ class PasswordRecoveryViewModel(
     private val savedState: SavedStateHandle = SavedStateHandle(),
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
+    private var ownerId: String? = savedState[OWNER_KEY]
     private val restoredCodeStage =
         savedState.get<String>(STEP_KEY) == PasswordRecoveryStep.ENTER_CODE.name
     private val _uiState =
         MutableStateFlow(
             PasswordRecoveryUiState(
                 email = savedState.get<String>(EMAIL_KEY).orEmpty(),
+                isPasswordChange = ownerId != null,
                 step =
                     if (restoredCodeStage) PasswordRecoveryStep.ENTER_CODE
                     else PasswordRecoveryStep.REQUEST_CODE,
@@ -38,12 +42,37 @@ class PasswordRecoveryViewModel(
 
     fun begin(initialEmail: String = "") {
         if (_uiState.value.isBusy) return
+        if (ownerId != null) {
+            ownerId = null
+            savedState.remove<String>(OWNER_KEY)
+            _uiState.value = PasswordRecoveryUiState()
+        }
         changeEmail(_uiState.value.email.ifBlank { initialEmail })
     }
 
+    fun beginPasswordChange() {
+        val identity = sessionIdentity() ?: return
+        val form = _uiState.value
+        if (form.isBusy) return
+        if (
+            ownerId == identity.userId &&
+                form.email == identity.email &&
+                form.step != PasswordRecoveryStep.COMPLETED
+        )
+            return
+        ownerId = identity.userId
+        savedState[OWNER_KEY] = identity.userId
+        savedState[EMAIL_KEY] = identity.email
+        savedState[STEP_KEY] = PasswordRecoveryStep.REQUEST_CODE.name
+        _uiState.value = PasswordRecoveryUiState(email = identity.email, isPasswordChange = true)
+    }
+
     fun changeEmail(value: String) {
-        if (_uiState.value.isBusy) return
-        val email = value.trim()
+        if (_uiState.value.isBusy || ownerId != null) return
+        resetRequest(value.trim())
+    }
+
+    private fun resetRequest(email: String) {
         savedState[EMAIL_KEY] = email
         setStep(PasswordRecoveryStep.REQUEST_CODE)
         _uiState.update {
@@ -60,10 +89,16 @@ class PasswordRecoveryViewModel(
     fun useAnotherEmail() = changeEmail(_uiState.value.email)
 
     fun leave() {
-        if (!_uiState.value.isBusy) useAnotherEmail()
+        if (!_uiState.value.isBusy) resetRequest(_uiState.value.email)
     }
 
     fun dismissCompletion() = begin()
+
+    fun clearCompletionNotice() {
+        _uiState.update {
+            if (it.step == PasswordRecoveryStep.COMPLETED) it.copy(notice = null) else it
+        }
+    }
 
     // Called when the screen is disposed, including navigation or activity recreation.
     // Do not cancel a submitted operation: its 204 and local cleanup still need handling.
@@ -90,21 +125,26 @@ class PasswordRecoveryViewModel(
         val form = _uiState.value
         if (form.isBusy || form.step == PasswordRecoveryStep.COMPLETED || isWaiting()) return
         if (!validateEmail()) return
-        val nextOnFailure =
-            if (form.step == PasswordRecoveryStep.REQUEST_CODE) form.step
-            else PasswordRecoveryStep.NEW_CODE_REQUIRED
-        setStep(nextOnFailure)
+        val resendingFromPasswordForm = form.step == PasswordRecoveryStep.ENTER_CODE
+        if (resendingFromPasswordForm) {
+            _uiState.update { it.copy(code = "") }
+        } else {
+            val nextOnFailure =
+                if (form.step == PasswordRecoveryStep.REQUEST_CODE) form.step
+                else PasswordRecoveryStep.NEW_CODE_REQUIRED
+            setStep(nextOnFailure)
+        }
         run(PasswordRecoveryOperation.REQUESTING) {
             repository
-                .requestPasswordRecovery(form.email)
+                .requestPasswordRecovery(form.email, expectedIdentity(form))
                 .fold(
                     onSuccess = {
-                        setStep(PasswordRecoveryStep.ENTER_CODE)
+                        if (!resendingFromPasswordForm) setStep(PasswordRecoveryStep.ENTER_CODE)
                         _uiState.update {
                             it.copy(notice = AuthMessage(R.string.auth_recovery_requested))
                         }
                     },
-                    onFailure = ::showFailure,
+                    onFailure = { showFailure(it) },
                 )
         }
     }
@@ -126,14 +166,16 @@ class PasswordRecoveryViewModel(
             return
         }
         run(PasswordRecoveryOperation.SUBMITTING) {
-            val result = repository.recoverPassword(form.email, form.code, form.password)
-            // A rejected or interrupted update may also have consumed the code.
-            setStep(
-                if (result.isSuccess) PasswordRecoveryStep.COMPLETED
-                else PasswordRecoveryStep.NEW_CODE_REQUIRED,
-            )
+            val result =
+                repository.recoverPassword(
+                    form.email,
+                    form.code,
+                    form.password,
+                    expectedIdentity(form),
+                )
             result.fold(
                 onSuccess = { updated ->
+                    setStep(PasswordRecoveryStep.COMPLETED)
                     _uiState.update {
                         it.copy(
                             notice = AuthMessage(R.string.auth_password_updated),
@@ -142,14 +184,18 @@ class PasswordRecoveryViewModel(
                         )
                     }
                 },
-                onFailure = { error ->
-                    showFailure(error)
-                    _uiState.update {
-                        it.copy(notice = AuthMessage(R.string.auth_recovery_fresh_code))
-                    }
-                },
+                onFailure = ::showSubmissionFailure,
             )
         }
+    }
+
+    private fun sessionIdentity(): VerifiedIdentity? =
+        (repository.sessionState.value as? SessionState.Authenticated)?.identity
+
+    private fun expectedIdentity(form: PasswordRecoveryUiState): VerifiedIdentity? {
+        if (!form.isPasswordChange) return null
+        return sessionIdentity()?.takeIf { it.userId == ownerId && it.email == form.email }
+            ?: throw AuthFailure("SESSION_CHANGED")
     }
 
     private fun validateEmail(): Boolean {
@@ -167,7 +213,18 @@ class PasswordRecoveryViewModel(
         _uiState.update { it.copy(step = step, code = "", password = "", confirmation = "") }
     }
 
-    private fun showFailure(error: Throwable) {
+    private fun showSubmissionFailure(error: Throwable) {
+        if ((error as? AuthFailure)?.code == "INVALID_RECOVERY_CODE") {
+            _uiState.update { it.copy(code = "") }
+            showFailure(error)
+        } else {
+            // An interrupted or otherwise rejected update may have consumed the code.
+            setStep(PasswordRecoveryStep.NEW_CODE_REQUIRED)
+            showFailure(error, notice = AuthMessage(R.string.auth_recovery_fresh_code))
+        }
+    }
+
+    private fun showFailure(error: Throwable, notice: AuthMessage? = null) {
         val retryAfter = (error as? AuthFailure)?.retryAfterMillis ?: 0
         val now = nowMillis()
         val deadline = now + retryAfter.coerceIn(0, Long.MAX_VALUE - now)
@@ -175,7 +232,7 @@ class PasswordRecoveryViewModel(
             it.copy(
                 operation = PasswordRecoveryOperation.ERROR,
                 error = AuthMessageMapper.failure(error),
-                notice = null,
+                notice = notice,
                 retryAtMillis = maxOf(it.retryAtMillis, deadline),
             )
         }
@@ -189,13 +246,8 @@ class PasswordRecoveryViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (operation == PasswordRecoveryOperation.SUBMITTING) {
-                    setStep(PasswordRecoveryStep.NEW_CODE_REQUIRED)
-                    showFailure(error)
-                    _uiState.update {
-                        it.copy(notice = AuthMessage(R.string.auth_recovery_fresh_code))
-                    }
-                } else showFailure(error)
+                if (operation == PasswordRecoveryOperation.SUBMITTING) showSubmissionFailure(error)
+                else showFailure(error)
             } finally {
                 _uiState.update {
                     if (it.operation == operation)
@@ -209,5 +261,6 @@ class PasswordRecoveryViewModel(
     companion object {
         const val EMAIL_KEY = "recovery.email"
         const val STEP_KEY = "recovery.step"
+        private const val OWNER_KEY = "recovery.owner"
     }
 }

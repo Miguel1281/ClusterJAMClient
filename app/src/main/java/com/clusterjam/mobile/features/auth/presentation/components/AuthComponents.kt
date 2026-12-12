@@ -40,6 +40,8 @@ fun AuthForm(
     feedback: @Composable ColumnScope.() -> Unit = {},
     feedbackKey: Any? = null,
     accountLink: (@Composable () -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
+    backEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -54,6 +56,19 @@ fun AuthForm(
             val linkBelowAction = accountLink != null && maxHeight >= 500.dp
             LaunchedEffect(feedbackKey) { feedbackScroll.scrollTo(0) }
             Column(Modifier.widthIn(max = JamSpacing.FormWidth).fillMaxWidth()) {
+                if (onBack != null) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = JamSpacing.Small),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BrandHeader()
+                        BackNavigationButton(
+                            onBack,
+                            modifier = Modifier.align(Alignment.CenterStart),
+                            enabled = backEnabled,
+                        )
+                    }
+                }
                 Column(
                     Modifier.weight(1f, fill = accountLink == null)
                         .verticalScroll(rememberScrollState())
@@ -67,7 +82,7 @@ fun AuthForm(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(JamSpacing.Page),
                     ) {
-                        BrandHeader()
+                        if (onBack == null) BrandHeader()
                         ScreenHeading(title, subtitle, centered = true)
                     }
                     content()
@@ -276,6 +291,10 @@ fun AuthMessage.fieldKind(): AuthFieldKind? =
         else -> null
     }
 
+fun AuthMessage.isCodeRejection(): Boolean =
+    resourceId == R.string.auth_error_confirmation_code ||
+        resourceId == R.string.auth_error_recovery_code
+
 @Composable
 fun fieldMessage(message: AuthMessage?, kind: AuthFieldKind): String? =
     message?.takeIf { it.fieldKind() == kind }?.resolve(LocalContext.current)
@@ -284,20 +303,25 @@ fun fieldMessage(message: AuthMessage?, kind: AuthFieldKind): String? =
 fun AuthFeedback(
     error: AuthMessage? = null,
     notice: AuthMessage? = null,
-    success: Boolean = false,
     remainingSeconds: Long = 0,
-    action: (@Composable () -> Unit)? = null,
+    noticeTone: FeedbackTone = FeedbackTone.Info,
 ) {
     val context = LocalContext.current
-    when {
-        error != null -> StatusMessage(error.resolve(context), FeedbackTone.Error, action)
-        notice != null ->
-            StatusMessage(
-                notice.resolve(context),
-                if (success) FeedbackTone.Success else FeedbackTone.Info,
-                action,
-            )
-    }
+    val message = listOfNotNull(error, notice).distinct().joinToString("\n") { it.resolve(context) }
+    val tone =
+        when {
+            error == null -> noticeTone
+            error.isCodeRejection() ||
+                error.resourceId == R.string.auth_password_mismatch ||
+                error.resourceId == R.string.auth_error_validation -> FeedbackTone.Info
+            else -> FeedbackTone.Error
+        }
+    TransientFeedback(message.ifEmpty { null }, tone = tone)
+    RetryCountdown(remainingSeconds)
+}
+
+@Composable
+fun RetryCountdown(remainingSeconds: Long) {
     if (remainingSeconds > 0) {
         Text(
             pluralStringResource(

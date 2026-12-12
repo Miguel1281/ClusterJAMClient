@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,54 +37,55 @@ fun AddressListScreen(
 ) {
     BackHandler { if (!state.isWriting) onBack() }
     val remaining = rememberRetrySeconds(state.retryAtMillis)
+    AuthFeedback(error = state.error, notice = state.notice, noticeTone = FeedbackTone.Success)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.widthIn(max = JamSpacing.ContentWidth)
-                .fillMaxSize()
-                .padding(horizontal = JamSpacing.Page),
-            verticalArrangement = Arrangement.spacedBy(JamSpacing.Large),
-            contentPadding = PaddingValues(vertical = JamSpacing.Page),
-        ) {
-            item {
-                if (state.error != null && state.notice != null) {
-                    StatusMessage(state.notice.resolve(LocalContext.current), FeedbackTone.Success)
-                }
-                ScreenHeading(
-                    stringResource(R.string.address_title),
-                    stringResource(R.string.address_subtitle),
-                )
+        Column(Modifier.widthIn(max = JamSpacing.ContentWidth).fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = JamSpacing.Small, end = JamSpacing.Page),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BackNavigationButton(onBack, enabled = !state.isWriting)
+                ScreenHeading(stringResource(R.string.address_title))
             }
-            item {
-                AuthFeedback(
-                    error = state.error,
-                    notice = state.notice,
-                    success = true,
-                    remainingSeconds = remaining,
-                )
-                if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                PrimaryButton(
-                    stringResource(R.string.address_create),
-                    onCreate,
-                    enabled =
-                        !state.isBusy && !state.needsRead && state.book != null && remaining == 0L,
-                )
-                TextButton(onClick = onReload, enabled = !state.isBusy && remaining == 0L) {
-                    Text(stringResource(R.string.address_reload))
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = JamSpacing.Page),
+                verticalArrangement = Arrangement.spacedBy(JamSpacing.Large),
+                contentPadding = PaddingValues(top = JamSpacing.Small, bottom = JamSpacing.Page),
+            ) {
+                item {
+                    Text(
+                        stringResource(R.string.address_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                TextButton(onClick = onBack, enabled = !state.isWriting) {
-                    Text(stringResource(R.string.profile_back))
+                item {
+                    RetryCountdown(remaining)
+                    if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    PrimaryButton(
+                        stringResource(R.string.address_create),
+                        onCreate,
+                        enabled =
+                            !state.isBusy &&
+                                !state.needsRead &&
+                                state.book != null &&
+                                remaining == 0L,
+                    )
+                    TextButton(onClick = onReload, enabled = !state.isBusy && remaining == 0L) {
+                        Text(stringResource(R.string.address_reload))
+                    }
                 }
-            }
-            if (state.book?.items?.isEmpty() == true && !state.needsRead)
-                item { Text(stringResource(R.string.address_empty)) }
-            items(state.book?.items.orEmpty(), key = { it.id }) { address ->
-                AddressCard(
-                    address,
-                    enabled = !state.isBusy && !state.needsRead && remaining == 0L,
-                    onEdit = { onEdit(address.id) },
-                    onDefault = { onDefault(address.id) },
-                    onDelete = { onPrepareDelete(address.id) },
-                )
+                if (state.book?.items?.isEmpty() == true && !state.needsRead)
+                    item { Text(stringResource(R.string.address_empty)) }
+                items(state.book?.items.orEmpty(), key = { it.id }) { address ->
+                    AddressCard(
+                        address,
+                        enabled = !state.isBusy && !state.needsRead && remaining == 0L,
+                        onEdit = { onEdit(address.id) },
+                        onDefault = { onDefault(address.id) },
+                        onDelete = { onPrepareDelete(address.id) },
+                    )
+                }
             }
         }
     }
@@ -205,6 +205,8 @@ fun AddressFormScreen(
             ),
         subtitle = stringResource(R.string.address_form_subtitle),
         feedbackKey = state.error ?: state.needsReview,
+        onBack = ::leave,
+        backEnabled = !state.isWriting,
         feedback = {
             AuthFeedback(error = state.error, remainingSeconds = remaining)
             if (state.needsRead)
@@ -243,9 +245,6 @@ fun AddressFormScreen(
                 enabled = state.canSave && remaining == 0L,
                 loading = state.isWriting,
             )
-            TextButton(onClick = ::leave, enabled = !state.isWriting) {
-                Text(stringResource(R.string.address_back))
-            }
         },
     ) {
         if (state.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())

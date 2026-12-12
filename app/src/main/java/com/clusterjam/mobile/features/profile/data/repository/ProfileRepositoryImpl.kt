@@ -124,7 +124,6 @@ class ProfileRepositoryImpl(
         val normalized =
             changes.copy(
                 fullName = changes.fullName?.let(TextInputRules::normalizeText),
-                phone = changes.phone?.trim(),
                 contactEmail = changes.contactEmail?.trim(),
             )
         ProfileValidator.changesError(normalized)?.let {

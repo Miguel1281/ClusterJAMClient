@@ -1,6 +1,5 @@
 package com.clusterjam.mobile.features.payments.presentation
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.Lifecycle
@@ -25,7 +24,6 @@ fun PaymentRoute(
     val scope = rememberCoroutineScope()
     val key = BuildConfig.STRIPE_PUBLISHABLE_KEY
     val configured = key.isNotEmpty() && sheet != null
-    BackHandler(onBack = onBack)
     LaunchedEffect(paymentId) { viewModel.load(paymentId) }
     DisposableEffect(owner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->

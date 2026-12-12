@@ -3,9 +3,12 @@ package com.clusterjam.mobile.features.profile.presentation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.validation.TextInputRules
 import com.clusterjam.mobile.features.auth.domain.model.SessionState
 import com.clusterjam.mobile.features.auth.domain.repository.AuthRepository
+import com.clusterjam.mobile.features.auth.presentation.AuthMessage
+import com.clusterjam.mobile.features.profile.domain.model.OnboardingStatus
 import com.clusterjam.mobile.features.profile.domain.model.ProfileChanges
 import com.clusterjam.mobile.features.profile.domain.model.ProfileFailure
 import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepository
@@ -86,7 +89,9 @@ class ProfileFormViewModel(
 
     fun changeName(value: String) = change { it.copy(fullName = value) }
 
-    fun changePhone(value: String) = change { it.copy(phone = TextInputRules.digits(value)) }
+    fun changePhone(value: String) {
+        if (ProfileValidator.isPhoneInput(value)) change { it.copy(phone = value) }
+    }
 
     fun changeEmail(value: String) = change { it.copy(contactEmail = value) }
 
@@ -170,7 +175,7 @@ class ProfileFormViewModel(
         val changes =
             ProfileChanges(
                 TextInputRules.normalizeText(form.fullName),
-                form.phone.trim(),
+                form.phone,
                 form.contactEmail.trim(),
             )
         val invalid =
@@ -193,16 +198,22 @@ class ProfileFormViewModel(
                 val snapshot = result.getOrNull()
                 if (snapshot != null && snapshot.profile.userId.equals(owner, true)) {
                     uncertain = false
+                    val pendingOnboarding =
+                        form.mode == ProfileFormMode.ONBOARDING &&
+                            snapshot.profile.onboardingStatus != OnboardingStatus.COMPLETED
                     _uiState.update {
                         it.copy(
                             snapshot = snapshot,
                             fullName = snapshot.profile.fullName.orEmpty(),
                             phone = snapshot.profile.phone.orEmpty(),
                             contactEmail = snapshot.profile.contactEmail.orEmpty(),
-                            saved = true,
-                            isOpen = false,
+                            saved = !pendingOnboarding,
+                            isOpen = pendingOnboarding,
                             dirty = false,
                             needsReload = false,
+                            error =
+                                if (pendingOnboarding) AuthMessage(R.string.profile_saved_pending)
+                                else null,
                         )
                     }
                     saveDraft()

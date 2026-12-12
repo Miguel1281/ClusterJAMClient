@@ -23,7 +23,7 @@ import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
-import com.clusterjam.mobile.core.ui.components.StatusMessage
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
@@ -68,6 +68,35 @@ fun CartScreen(
     val quoteValid = state.quoteMatchesSelection(currentNow)
     val quoteRemaining =
         state.quote?.let { (it.expiresAtMillis - currentNow).coerceAtLeast(0L) } ?: 0L
+    val errorRes =
+        state.error?.let(::ordersErrorRes)
+            ?: when {
+                state.deliveryMode != DeliveryMode.ENVIO -> null
+                state.addressesError -> R.string.orders_error_unavailable
+                state.selectedAddress != null && !state.selectedAddressSupported ->
+                    R.string.cart_address_unsupported
+                else -> null
+            }
+    val noticeRes =
+        when (state.notice) {
+            CartNotice.ITEM_ADDED -> R.string.cart_notice_added
+            CartNotice.ITEM_UPDATED -> R.string.cart_notice_updated
+            CartNotice.ITEM_REMOVED -> R.string.cart_notice_removed
+            CartNotice.QUOTE_READY -> R.string.cart_notice_quote_ready
+            CartNotice.QUOTE_EXPIRED -> R.string.cart_notice_quote_expired
+            CartNotice.CART_REFRESHED -> R.string.cart_notice_refreshed
+            null -> null
+        }
+    TransientFeedback(
+        (errorRes ?: noticeRes)?.let { stringResource(it) },
+        tone =
+            when {
+                errorRes != null -> FeedbackTone.Error
+                state.notice == CartNotice.ITEM_ADDED || state.notice == CartNotice.QUOTE_READY ->
+                    FeedbackTone.Success
+                else -> FeedbackTone.Info
+            },
+    )
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -100,57 +129,21 @@ fun CartScreen(
                     }
                 }
 
-                if (state.error != null) {
-                    item {
-                        StatusMessage(
-                            message = stringResource(ordersErrorRes(state.error)),
-                            tone = FeedbackTone.Error,
-                            action =
-                                when (state.error) {
-                                    OrdersFailureReason.PROFILE_INCOMPLETE -> {
-                                        {
-                                            TextButton(onClick = actions.completeProfile) {
-                                                Text(
-                                                    stringResource(
-                                                        R.string.cart_checkout_complete_profile,
-                                                    ),
-                                                )
-                                            }
-                                        }
-                                    }
-                                    OrdersFailureReason.SHIPPING_UNSUPPORTED_ADDRESS,
-                                    OrdersFailureReason.SHIPPING_ADDRESS_CHANGED -> {
-                                        {
-                                            TextButton(onClick = actions.manageAddresses) {
-                                                Text(stringResource(R.string.cart_addresses_manage))
-                                            }
-                                        }
-                                    }
-                                    else -> null
-                                },
-                        )
-                    }
-                } else if (state.notice != null) {
-                    item {
-                        val noticeRes =
-                            when (state.notice) {
-                                CartNotice.ITEM_ADDED -> R.string.cart_notice_added
-                                CartNotice.ITEM_UPDATED -> R.string.cart_notice_updated
-                                CartNotice.ITEM_REMOVED -> R.string.cart_notice_removed
-                                CartNotice.QUOTE_READY -> R.string.cart_notice_quote_ready
-                                CartNotice.QUOTE_EXPIRED -> R.string.cart_notice_quote_expired
-                                CartNotice.CART_REFRESHED -> R.string.cart_notice_refreshed
+                when (state.error) {
+                    OrdersFailureReason.PROFILE_INCOMPLETE ->
+                        item {
+                            TextButton(onClick = actions.completeProfile) {
+                                Text(stringResource(R.string.cart_checkout_complete_profile))
                             }
-                        val tone =
-                            if (
-                                state.notice in setOf(CartNotice.ITEM_ADDED, CartNotice.QUOTE_READY)
-                            ) {
-                                FeedbackTone.Success
-                            } else {
-                                FeedbackTone.Info
+                        }
+                    OrdersFailureReason.SHIPPING_UNSUPPORTED_ADDRESS,
+                    OrdersFailureReason.SHIPPING_ADDRESS_CHANGED ->
+                        item {
+                            TextButton(onClick = actions.manageAddresses) {
+                                Text(stringResource(R.string.cart_addresses_manage))
                             }
-                        StatusMessage(message = stringResource(noticeRes), tone = tone)
-                    }
+                        }
+                    else -> Unit
                 }
 
                 if (state.loading) {
@@ -492,11 +485,6 @@ private fun DeliverySection(state: CartUiState, actions: CartActions) {
                             }
                         }
                         state.addressesError -> {
-                            Text(
-                                stringResource(R.string.orders_error_unavailable),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
                             TextButton(onClick = actions.retryAddresses) {
                                 Text(stringResource(R.string.cart_addresses_retry))
                             }
@@ -515,13 +503,6 @@ private fun DeliverySection(state: CartUiState, actions: CartActions) {
                                     selected = address.id == state.selectedAddressId,
                                     enabled = !state.checkingOut && !state.quoting,
                                     onClick = { actions.selectAddress(address.id) },
-                                )
-                            }
-                            if (state.selectedAddress != null && !state.selectedAddressSupported) {
-                                Text(
-                                    stringResource(R.string.cart_address_unsupported),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
                                 )
                             }
                         }

@@ -64,8 +64,15 @@ class FakeAuthRepository : AuthRepository {
             Result.success(PasswordRecoveryResult())
         }
 
-    override suspend fun requestPasswordRecovery(email: String) = recoveryRequestAction(email)
+    override suspend fun requestPasswordRecovery(
+        email: String,
+        expectedIdentity: VerifiedIdentity?,
+    ) = recoveryRequestAction(email)
 
-    override suspend fun recoverPassword(email: String, code: String, newPassword: String) =
-        recoveryAction(email, code, newPassword)
+    override suspend fun recoverPassword(
+        email: String,
+        code: String,
+        newPassword: String,
+        expectedIdentity: VerifiedIdentity?,
+    ) = recoveryAction(email, code, newPassword)
 }

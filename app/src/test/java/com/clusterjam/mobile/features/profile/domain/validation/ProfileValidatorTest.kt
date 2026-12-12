@@ -1,9 +1,38 @@
 package com.clusterjam.mobile.features.profile.domain.validation
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileValidatorTest {
+    @Test
+    fun phoneRequiresExactlyTenAsciiDigits() {
+        for (valid in listOf("0123456789", "5512345678")) {
+            assertNull(ProfileValidator.phoneError(valid))
+        }
+        for (invalid in
+            listOf(
+                "",
+                "0012345",
+                "123456789",
+                "12345678901",
+                "521234567890123",
+                "1".repeat(16),
+                "123ABC4567",
+                " 0123456789",
+                "0123456789 ",
+                "55 12345678",
+                "55-12345678",
+                "(55)12345678",
+                "+525512345678",
+                "０123456789",
+            )) {
+            assertEquals(ProfileValidationError.INVALID_PHONE, ProfileValidator.phoneError(invalid))
+        }
+    }
+
     @Test
     fun namesSupportAccentsAndCompoundNamesButRejectDigitsAndBlankText() {
         for (name in listOf("María José", "O’Connor", "Ana-María", "A".repeat(80))) {
@@ -15,21 +44,11 @@ class ProfileValidatorTest {
     }
 
     @Test
-    fun phonesRequireBetweenSevenAndFifteenAsciiDigits() {
-        for (phone in listOf("0012345", "521234567890123")) assertNull(
-            ProfileValidator.phoneError(phone),
-        )
-        for (phone in
-            listOf(
-                "123456",
-                "1".repeat(16),
-                "123ABC4567",
-                "+525512345678",
-                "55 12345678",
-                "１２３４５６７",
-            )) {
-            assertEquals(ProfileValidationError.INVALID_PHONE, ProfileValidator.phoneError(phone))
-        }
+    fun phoneInputAllowsPartialDigitsButRejectsFormattedAndOverlongValues() {
+        assertTrue(ProfileValidator.isPhoneInput(""))
+        assertTrue(ProfileValidator.isPhoneInput("55"))
+        assertFalse(ProfileValidator.isPhoneInput("55 "))
+        assertFalse(ProfileValidator.isPhoneInput("12345678901"))
     }
 
     @Test

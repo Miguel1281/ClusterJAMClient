@@ -366,7 +366,7 @@ class AuthApiContractTest {
     fun recoveryErrorsNeverRenewOrAutomaticallyRepeatTheUpdate() = runBlocking {
         storage.storedSession = existingSession()
         enqueueJson(200, """{"userId":"$USER_ID","email":"$EMAIL","appRole":"cliente"}""")
-        repository.restoreSession().getOrThrow()
+        val identity = requireNotNull(repository.restoreSession().getOrThrow())
         assertRequest("GET", "/api/v1/sessions/current", authorization = "Bearer access-token")
         val errors =
             listOf(
@@ -385,10 +385,17 @@ class AuthApiContractTest {
                     .setBody("""{"code":"$code"}"""),
             )
             val failure =
-                repository.recoverPassword(EMAIL, "012345", "NewPassword123!").exceptionOrNull()
-                    as AuthFailure
+                repository
+                    .recoverPassword(
+                        EMAIL,
+                        "012345",
+                        "NewPassword123!",
+                        expectedIdentity = identity,
+                    )
+                    .exceptionOrNull() as AuthFailure
             assertEquals(code, failure.code)
             assertEquals(status, failure.status)
+            assertEquals(SessionState.Authenticated(identity), repository.sessionState.value)
             assertRequest(
                 "POST",
                 "/api/v1/password-recoveries",

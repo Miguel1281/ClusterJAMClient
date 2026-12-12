@@ -27,6 +27,7 @@ data class PasswordRecoveryUiState(
     val error: AuthMessage? = null,
     val cleanupFailure: AuthMessage? = null,
     val retryAtMillis: Long = 0,
+    val isPasswordChange: Boolean = false,
 ) {
     val isBusy
         get() =

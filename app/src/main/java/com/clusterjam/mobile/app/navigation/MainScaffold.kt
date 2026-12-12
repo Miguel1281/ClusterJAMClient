@@ -17,12 +17,14 @@ fun MainScaffold(
     onNavigateToCart: () -> Unit = {},
     onNavigateToOrders: () -> Unit = {},
     cartBadgeCount: Int = 0,
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val showBottomBar =
         currentRoute in setOf(Routes.CATALOG, Routes.CART, Routes.ORDERS, Routes.PROFILE)
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = snackbarHost,
         bottomBar = {
             if (showBottomBar) {
                 Column {

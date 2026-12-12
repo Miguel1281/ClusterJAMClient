@@ -13,7 +13,7 @@ enum class ProfileValidationError {
 
 object ProfileValidator {
     const val MAX_NAME_LENGTH = 80
-    const val MAX_PHONE_LENGTH = 15
+    const val PHONE_LENGTH = 10
 
     fun nameError(value: String): ProfileValidationError? {
         val text = value.trim()
@@ -22,12 +22,13 @@ object ProfileValidator {
         }
     }
 
-    fun phoneError(value: String): ProfileValidationError? {
-        val text = value.trim()
-        return ProfileValidationError.INVALID_PHONE.takeIf {
-            !Regex("^[0-9]{7,15}$").matches(text)
+    fun isPhoneInput(value: String): Boolean =
+        value.length <= PHONE_LENGTH && value.all { it in '0'..'9' }
+
+    fun phoneError(value: String): ProfileValidationError? =
+        ProfileValidationError.INVALID_PHONE.takeUnless {
+            value.length == PHONE_LENGTH && isPhoneInput(value)
         }
-    }
 
     fun contactEmailError(value: String): ProfileValidationError? =
         ProfileValidationError.INVALID_CONTACT_EMAIL.takeIf {

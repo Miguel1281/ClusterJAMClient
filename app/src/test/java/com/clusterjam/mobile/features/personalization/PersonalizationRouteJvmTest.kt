@@ -143,7 +143,7 @@ class PersonalizationRouteJvmTest {
             }
         }
         compose.onNodeWithTag("saveDesign").performClick()
-        click(R.string.design_review_library)
+        compose.onNodeWithTag("designBack").performClick()
         compose.onNodeWithText(label(R.string.design_leave_uncertain)).assertExists()
         compose.onNodeWithText(label(R.string.design_discard)).performClick()
         click(R.string.design_start)

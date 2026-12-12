@@ -33,10 +33,13 @@ fun EmailConfirmationScreen(
         !state.isBusy && remaining == 0L && AuthValidator.emailError(state.email.trim()) == null
     val canConfirm = canSend && AuthValidator.codeError(state.code) == null
     val codeError = if (state.code.isEmpty()) null else AuthValidator.codeError(state.code)
+    val codeRejection = state.error?.takeIf { it.isCodeRejection() }
     AuthForm(
         title = stringResource(R.string.auth_confirmation_title),
         subtitle = stringResource(R.string.auth_confirmation_instructions),
         feedbackKey = state.error ?: state.notice,
+        onBack = onBackToLogin,
+        backEnabled = !state.isBusy,
         action = {
             PrimaryButton(
                 stringResource(
@@ -51,7 +54,8 @@ fun EmailConfirmationScreen(
         },
         feedback = {
             AuthFeedback(
-                error = state.error?.takeIf { it.fieldKind() != AuthFieldKind.Code },
+                error =
+                    codeRejection ?: state.error?.takeIf { it.fieldKind() != AuthFieldKind.Code },
                 notice = state.notice,
                 remainingSeconds = remaining,
             )
@@ -92,7 +96,7 @@ fun EmailConfirmationScreen(
             maxLength = 6,
             digitsOnly = true,
             error =
-                fieldMessage(state.error, AuthFieldKind.Code)
+                fieldMessage(state.error.takeUnless { codeRejection != null }, AuthFieldKind.Code)
                     ?: codeError?.let { stringResource(AuthMessageMapper.validation(it)) },
             onDone = { if (canConfirm) onConfirm() },
         )
@@ -101,9 +105,6 @@ fun EmailConfirmationScreen(
                 CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
             }
             Text(stringResource(R.string.auth_confirmation_resend))
-        }
-        TextButton(onClick = onBackToLogin, enabled = !state.isBusy) {
-            Text(stringResource(R.string.auth_confirmation_back_login))
         }
     }
 }
