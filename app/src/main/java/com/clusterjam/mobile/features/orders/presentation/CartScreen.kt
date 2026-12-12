@@ -23,6 +23,7 @@ import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
+import com.clusterjam.mobile.core.ui.components.StatusMessage
 import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
@@ -55,6 +56,7 @@ fun CartScreen(
         Result.failure(IllegalStateException())
     },
     nowMillisProvider: () -> Long = { System.currentTimeMillis() },
+    profileCompleted: Boolean = true,
 ) {
     var currentNow by remember(state.quote?.quoteId) { mutableLongStateOf(nowMillisProvider()) }
     LaunchedEffect(state.quote?.quoteId, state.quote?.expiresAtMillis) {
@@ -216,6 +218,18 @@ fun CartScreen(
                         if (state.busy || state.quoting || state.checkingOut) {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
                         }
+                        if (
+                            !profileCompleted &&
+                                state.error != OrdersFailureReason.PROFILE_INCOMPLETE
+                        ) {
+                            StatusMessage(
+                                message = stringResource(R.string.orders_error_profile_incomplete),
+                                tone = FeedbackTone.Info,
+                            )
+                            TextButton(onClick = actions.completeProfile) {
+                                Text(stringResource(R.string.cart_checkout_complete_profile))
+                            }
+                        }
                         val activeQuote = state.quote
                         if (activeQuote != null && quoteValid) {
                             PrimaryButton(
@@ -229,7 +243,7 @@ fun CartScreen(
                                         )
                                     },
                                 onClick = actions.confirmCheckout,
-                                enabled = state.canConfirmCheckout(currentNow),
+                                enabled = profileCompleted && state.canConfirmCheckout(currentNow),
                                 loading = state.checkingOut,
                                 showArrow = true,
                             )

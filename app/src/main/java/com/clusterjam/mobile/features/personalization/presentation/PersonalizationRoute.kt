@@ -50,7 +50,7 @@ fun PersonalizationRoute(
         else action()
     }
     fun back() = guarded {
-        if (state.editor) model.openLibrary()
+        if (state.editor && state.openedFromLibrary) model.openLibrary()
         else {
             model.close()
             onBack()

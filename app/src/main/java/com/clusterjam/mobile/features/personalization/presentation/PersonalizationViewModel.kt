@@ -38,6 +38,7 @@ class PersonalizationViewModel(
         var side: DesignSide = DesignSide.FRONT,
         var dirty: Boolean = false,
         var uncertain: Boolean = false,
+        var openedFromLibrary: Boolean = false,
     )
 
     private data class PendingPhoto(
@@ -75,7 +76,11 @@ class PersonalizationViewModel(
                         suspendOperations()
                         clearImageCache()
                         _uiState.value =
-                            PersonalizationUiState(editor = editor != null, loading = active)
+                            PersonalizationUiState(
+                                editor = editor != null,
+                                openedFromLibrary = editor?.openedFromLibrary == true,
+                                loading = active,
+                            )
                     }
                 }
             }
@@ -107,10 +112,17 @@ class PersonalizationViewModel(
         resetOperations()
         active = true
         owner = currentOwner()
-        editor = Editor(productId = productId, variantId = variantId, sizeId = sizeId)
+        editor =
+            Editor(
+                productId = productId,
+                variantId = variantId,
+                sizeId = sizeId,
+                openedFromLibrary = false,
+            )
         pendingPhoto = null
         persist()
-        _uiState.value = PersonalizationUiState(editor = true, loading = true)
+        _uiState.value =
+            PersonalizationUiState(editor = true, openedFromLibrary = false, loading = true)
         if (visible) reload()
     }
 
@@ -119,10 +131,11 @@ class PersonalizationViewModel(
         resetOperations()
         active = true
         owner = currentOwner()
-        editor = Editor(designId = id)
+        editor = Editor(designId = id, openedFromLibrary = true)
         pendingPhoto = null
         persist()
-        _uiState.value = PersonalizationUiState(editor = true, loading = true)
+        _uiState.value =
+            PersonalizationUiState(editor = true, openedFromLibrary = true, loading = true)
         if (visible) reload()
     }
 
@@ -218,6 +231,7 @@ class PersonalizationViewModel(
                     _uiState.value =
                         PersonalizationUiState(
                             editor = true,
+                            openedFromLibrary = context.openedFromLibrary,
                             saved = document,
                             templates = headers.items,
                             templatesCursor = headers.nextCursor,
@@ -246,6 +260,7 @@ class PersonalizationViewModel(
                 _uiState.value =
                     PersonalizationUiState(
                         editor = true,
+                        openedFromLibrary = context.openedFromLibrary,
                         template = template,
                         templates = headers.items,
                         templatesCursor = headers.nextCursor,
@@ -870,6 +885,7 @@ class PersonalizationViewModel(
         savedState["personalization.e.side"] = c.side.name
         savedState["personalization.e.dirty"] = c.dirty
         savedState["personalization.e.uncertain"] = c.uncertain
+        savedState["personalization.e.fromLibrary"] = c.openedFromLibrary
         savedState["personalization.e.selections"] = encode(c.selections)
         savedState["personalization.e.base"] = encode(c.baseSelections)
     }
@@ -920,6 +936,7 @@ class PersonalizationViewModel(
                         ),
                     dirty = savedState["personalization.e.dirty"] ?: false,
                     uncertain = savedState["personalization.e.uncertain"] ?: false,
+                    openedFromLibrary = savedState["personalization.e.fromLibrary"] ?: false,
                 )
         } catch (_: IllegalArgumentException) {
             null

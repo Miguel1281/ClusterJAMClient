@@ -100,8 +100,7 @@ class PersonalizationRouteJvmTest {
         compose.onNodeWithTag("saveDesign").assertIsEnabled()
         compose.onNodeWithTag("designBack").performClick()
         compose.onNodeWithText(label(R.string.design_discard)).performClick()
-        compose.onNodeWithTag("saveDesign").assertDoesNotExist()
-        compose.onNodeWithTag("designBack").performClick()
+        compose.waitForIdle()
         assertTrue(back)
         assertFalse(vm.resumable(Designs.owner))
     }
@@ -112,7 +111,8 @@ class PersonalizationRouteJvmTest {
         val vm = model(repo)
         vm.openLibrary()
         var picked = false
-        show(vm, photo = { picked = true })
+        var back = false
+        show(vm, back = { back = true }, photo = { picked = true })
         compose.onNodeWithTag("designCard").performClick()
         compose.onNodeWithTag("saveDesign").assertIsNotEnabled()
         click(R.string.design_analyze)
@@ -127,15 +127,21 @@ class PersonalizationRouteJvmTest {
             assertEquals(1, repo.writes)
             assertFalse(vm.uiState.value.dirty)
         }
+        compose.onNodeWithTag("designBack").performClick()
+        compose.onNodeWithTag("designCard").assertExists()
+        assertFalse(back)
+        compose.onNodeWithTag("designBack").performClick()
+        assertTrue(back)
     }
 
     @Test
     fun uncertainWriteWarnsBeforeReviewingLibraryAndCatalogNavigationClosesSession() {
         val repo = DesignRepositoryFake()
         val vm = model(repo)
-        vm.beginNew(Designs.product, Designs.variant, 1)
+        vm.openLibrary()
         var catalog = false
         show(vm, catalog = { catalog = true })
+        compose.onNodeWithTag("designCard").performClick()
         compose.runOnIdle {
             vm.choosePrint(Designs.print)
             repo.write = {
