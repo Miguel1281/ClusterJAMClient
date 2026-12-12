@@ -33,7 +33,10 @@ fun PasswordRecoveryScreen(
             AuthValidator.codeError(state.code) == null &&
             AuthValidator.passwordError(state.password) == null &&
             state.password == state.confirmation
-    val emailError = if (state.email.isBlank()) null else AuthValidator.emailError(state.email)
+    val emailError =
+        if (state.isPasswordChange || state.email.isBlank()) null
+        else AuthValidator.emailError(state.email)
+    val codeRejection = state.error?.takeIf { it.isCodeRejection() }
     val codeError = if (state.code.isEmpty()) null else AuthValidator.codeError(state.code)
     val passwordError =
         if (state.password.isEmpty()) null else AuthValidator.passwordError(state.password)
@@ -50,13 +53,23 @@ fun PasswordRecoveryScreen(
         }
     AuthForm(
         feedbackKey = state.error ?: state.notice,
+        onBack = onBack,
+        backEnabled = !state.isBusy,
         title =
             stringResource(
-                if (enteringCode) R.string.auth_recovery_password else R.string.auth_recovery_title,
+                when {
+                    enteringCode -> R.string.auth_recovery_password
+                    state.isPasswordChange -> R.string.auth_change_password_title
+                    else -> R.string.auth_recovery_title
+                },
             ),
         subtitle =
-            if (enteringCode) stringResource(R.string.auth_recovery_pending_email, state.email)
-            else stringResource(R.string.auth_recovery_instructions),
+            when {
+                enteringCode -> stringResource(R.string.auth_recovery_pending_email, state.email)
+                state.isPasswordChange ->
+                    stringResource(R.string.auth_change_password_instructions, state.email)
+                else -> stringResource(R.string.auth_recovery_instructions)
+            },
         action = {
             if (state.step != PasswordRecoveryStep.COMPLETED) {
                 PrimaryButton(
@@ -68,18 +81,19 @@ fun PasswordRecoveryScreen(
             }
         },
         feedback = {
-            // After an uncertain update the old fields are removed; keep the error visible here.
             val visibleFields =
-                if (enteringCode) setOf(AuthFieldKind.Code, AuthFieldKind.Password)
-                else setOf(AuthFieldKind.Email)
-            val globalError = state.error?.takeIf { it.fieldKind() !in visibleFields }
-            AuthFeedback(error = globalError, notice = state.notice, remainingSeconds = remaining)
-            if (state.step == PasswordRecoveryStep.NEW_CODE_REQUIRED && globalError != null) {
-                Text(
-                    stringResource(R.string.auth_recovery_fresh_code),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+                when {
+                    enteringCode -> setOf(AuthFieldKind.Code, AuthFieldKind.Password)
+                    state.isPasswordChange -> emptySet()
+                    else -> setOf(AuthFieldKind.Email)
+                }
+            val globalError =
+                codeRejection ?: state.error?.takeIf { it.fieldKind() !in visibleFields }
+            AuthFeedback(
+                error = globalError,
+                notice = state.notice.takeUnless { state.step == PasswordRecoveryStep.COMPLETED },
+                remainingSeconds = remaining,
+            )
         },
     ) {
         if (enteringCode) {
@@ -90,8 +104,10 @@ fun PasswordRecoveryScreen(
                 enabled = !state.isBusy,
                 keyboardType = KeyboardType.NumberPassword,
                 error =
-                    fieldMessage(state.error, AuthFieldKind.Code)
-                        ?: codeError?.let { stringResource(AuthMessageMapper.validation(it)) },
+                    fieldMessage(
+                        state.error.takeUnless { codeRejection != null },
+                        AuthFieldKind.Code,
+                    ) ?: codeError?.let { stringResource(AuthMessageMapper.validation(it)) },
             )
             AuthField(
                 state.password,
@@ -116,10 +132,12 @@ fun PasswordRecoveryScreen(
             TextButton(onClick = onRequestCode, enabled = canSend) {
                 Text(stringResource(R.string.auth_recovery_resend))
             }
-            TextButton(onClick = onChangeEmail, enabled = !state.isBusy) {
-                Text(stringResource(R.string.auth_recovery_change_email))
+            if (!state.isPasswordChange) {
+                TextButton(onClick = onChangeEmail, enabled = !state.isBusy) {
+                    Text(stringResource(R.string.auth_recovery_change_email))
+                }
             }
-        } else if (state.step != PasswordRecoveryStep.COMPLETED) {
+        } else if (!state.isPasswordChange && state.step != PasswordRecoveryStep.COMPLETED) {
             AuthField(
                 state.email,
                 onEmailChange,
@@ -131,9 +149,6 @@ fun PasswordRecoveryScreen(
                         ?: emailError?.let { stringResource(AuthMessageMapper.validation(it)) },
                 onDone = { if (canSend) onRequestCode() },
             )
-        }
-        TextButton(onClick = onBack, enabled = !state.isBusy) {
-            Text(stringResource(R.string.auth_recovery_back))
         }
     }
 }

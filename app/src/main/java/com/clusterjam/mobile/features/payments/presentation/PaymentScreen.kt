@@ -1,5 +1,6 @@
 package com.clusterjam.mobile.features.payments.presentation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -24,9 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.core.ui.components.BackNavigationButton
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
-import com.clusterjam.mobile.core.ui.components.StatusMessage
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
 import com.clusterjam.mobile.features.payments.domain.PaymentStatus
@@ -50,6 +52,19 @@ fun PaymentScreen(
     val paid = status == PaymentStatus.PAGADO
     val refunded = status == PaymentStatus.REEMBOLSADO
     val terminal = status != null && !pending
+    val navigateBack = if (paid || refunded) onDone else onBack
+    BackHandler(onBack = navigateBack)
+    val feedback =
+        state.message
+            ?: when {
+                state.unavailable && pending -> R.string.payment_error_not_payable
+                !stripeReady && pending && !state.confirming -> R.string.payment_error_unavailable
+                else -> null
+            }
+    TransientFeedback(
+        feedback?.let { stringResource(it) },
+        tone = if (state.messageIsError) FeedbackTone.Error else FeedbackTone.Info,
+    )
     val title =
         when {
             state.confirming && pending -> R.string.payment_confirming_title
@@ -78,12 +93,7 @@ fun PaymentScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        painterResource(R.drawable.ic_arrow_back),
-                        stringResource(R.string.payment_back),
-                    )
-                }
+                BackNavigationButton(navigateBack)
                 Text(
                     stringResource(R.string.payment_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -231,22 +241,6 @@ fun PaymentScreen(
                             )
                         }
                     }
-                    if (state.unavailable && pending && state.message == null)
-                        StatusMessage(
-                            stringResource(R.string.payment_error_not_payable),
-                            FeedbackTone.Info,
-                        )
-                    if (!stripeReady && pending && !state.confirming)
-                        StatusMessage(
-                            stringResource(R.string.payment_error_unavailable),
-                            FeedbackTone.Info,
-                        )
-                }
-                state.message?.let {
-                    StatusMessage(
-                        stringResource(it),
-                        if (state.messageIsError) FeedbackTone.Error else FeedbackTone.Info,
-                    )
                 }
                 if (payment != null) {
                     if (largeText && pending && !state.confirming)
@@ -275,7 +269,7 @@ fun PaymentScreen(
                     }
                 }
             }
-            if (!state.loading) {
+            if (!state.loading && !terminal) {
                 Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
@@ -313,14 +307,6 @@ fun PaymentScreen(
                                         color = JamColors.Muted,
                                     )
                             }
-                            terminal ->
-                                PrimaryButton(
-                                    stringResource(
-                                        if (paid || refunded) R.string.payment_done_action
-                                        else R.string.payment_back,
-                                    ),
-                                    if (paid || refunded) onDone else onBack,
-                                )
                             else ->
                                 PrimaryButton(
                                     stringResource(R.string.payment_retry),

@@ -31,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -52,10 +51,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.core.ui.components.BackNavigationButton
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
-import com.clusterjam.mobile.core.ui.components.StatusMessage
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
@@ -88,11 +88,16 @@ fun ProductDetailScreen(
     onPersonalize: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val feedback =
+        if (state.status == ProductDetailStatus.ERROR)
+            state.error?.resolve(context) ?: stringResource(R.string.auth_error_unexpected)
+        else state.loadMoreError?.resolve(context)
+    TransientFeedback(feedback, tone = FeedbackTone.Error)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = JamSpacing.ContentWidth).fillMaxSize(),
         ) {
-            DetailTopBar(onBack = onBack)
+            BackNavigationButton(onBack, modifier = Modifier.padding(start = JamSpacing.Small))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             when (state.status) {
                 ProductDetailStatus.IDLE,
@@ -139,10 +144,6 @@ fun ProductDetailScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                PrimaryButton(
-                                    text = stringResource(R.string.catalog_detail_back),
-                                    onClick = onBack,
-                                )
                             }
                         }
                     }
@@ -154,12 +155,6 @@ fun ProductDetailScreen(
                             .padding(JamSpacing.Page),
                         verticalArrangement = Arrangement.spacedBy(JamSpacing.Large),
                     ) {
-                        StatusMessage(
-                            message =
-                                state.error?.resolve(context)
-                                    ?: stringResource(R.string.auth_error_unexpected),
-                            tone = FeedbackTone.Error,
-                        )
                         PrimaryButton(
                             text = stringResource(R.string.auth_retry),
                             onClick = onRetry,
@@ -183,31 +178,6 @@ fun ProductDetailScreen(
     }
 }
 
-@Composable
-private fun DetailTopBar(onBack: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .padding(horizontal = JamSpacing.Medium, vertical = JamSpacing.Small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(
-            onClick = onBack,
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_arrow_back),
-                contentDescription = null,
-                modifier = Modifier.size(JamSpacing.Icon),
-            )
-            Spacer(Modifier.size(JamSpacing.Small))
-            Text(
-                stringResource(R.string.catalog_detail_back),
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailContent(
@@ -220,7 +190,6 @@ private fun DetailContent(
     onLoadMoreVariants: () -> Unit,
     onPersonalize: (() -> Unit)?,
 ) {
-    val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(JamSpacing.Page),
         verticalArrangement = Arrangement.spacedBy(JamSpacing.Page),
@@ -396,9 +365,6 @@ private fun DetailContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(JamSpacing.Small),
             ) {
-                state.loadMoreError?.let { error ->
-                    StatusMessage(error.resolve(context), FeedbackTone.Error)
-                }
                 if (state.isLoadingMoreVariants) {
                     CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                     Text(

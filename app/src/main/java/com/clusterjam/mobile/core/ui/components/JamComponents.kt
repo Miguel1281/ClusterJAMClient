@@ -49,6 +49,21 @@ fun BrandHeader() {
 }
 
 @Composable
+fun BackNavigationButton(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    IconButton(onClick = onBack, modifier = modifier, enabled = enabled) {
+        Icon(
+            painterResource(R.drawable.ic_arrow_back),
+            contentDescription = stringResource(R.string.nav_back),
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
 fun ScreenHeading(title: String, subtitle: String? = null, centered: Boolean = false) {
     val textAlign = if (centered) TextAlign.Center else TextAlign.Start
     Column(
@@ -148,22 +163,17 @@ enum class FeedbackTone {
     Success,
 }
 
-/** Persistent, non-modal feedback; state changes are announced without replaying notifications. */
 @Composable
-fun StatusMessage(
-    message: String,
-    tone: FeedbackTone = FeedbackTone.Info,
-    action: (@Composable () -> Unit)? = null,
-) {
+internal fun StatusMessage(message: String, tone: FeedbackTone) {
     val background =
         when (tone) {
-            FeedbackTone.Info -> MaterialTheme.colorScheme.primaryContainer
+            FeedbackTone.Info -> JamColors.InfoBackground
             FeedbackTone.Error -> MaterialTheme.colorScheme.errorContainer
             FeedbackTone.Success -> JamColors.SuccessBackground
         }
     val foreground =
         when (tone) {
-            FeedbackTone.Info -> MaterialTheme.colorScheme.primary
+            FeedbackTone.Info -> JamColors.Info
             FeedbackTone.Error -> MaterialTheme.colorScheme.error
             FeedbackTone.Success -> JamColors.Success
         }
@@ -173,9 +183,10 @@ fun StatusMessage(
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(message, style = MaterialTheme.typography.bodyMedium)
-            action?.invoke()
-        }
+        Text(
+            message,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }

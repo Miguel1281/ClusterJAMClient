@@ -1,6 +1,5 @@
 package com.clusterjam.mobile.features.auth.presentation.registration
 
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,6 +41,8 @@ fun RegisterScreen(
         title = stringResource(R.string.auth_register_title),
         subtitle = stringResource(R.string.auth_register_subtitle),
         feedbackKey = error,
+        onBack = onNavigateToLogin,
+        backEnabled = !isLoading,
         action = {
             PrimaryButton(
                 stringResource(
@@ -53,11 +54,6 @@ fun RegisterScreen(
                 loading = isLoading,
                 showArrow = true,
             )
-        },
-        accountLink = {
-            TextButton(onClick = onNavigateToLogin, enabled = !isLoading) {
-                Text(stringResource(R.string.auth_login_link))
-            }
         },
         feedback = {
             AuthFeedback(

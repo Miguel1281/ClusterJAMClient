@@ -33,12 +33,16 @@ interface AuthRepository {
 
     suspend fun discardSession(): Result<Unit>
 
-    suspend fun requestPasswordRecovery(email: String): Result<Unit>
+    suspend fun requestPasswordRecovery(
+        email: String,
+        expectedIdentity: VerifiedIdentity? = null,
+    ): Result<Unit>
 
     // Success confirms the remote change. Check cleanupFailure and sessionState separately.
     suspend fun recoverPassword(
         email: String,
         code: String,
         newPassword: String,
+        expectedIdentity: VerifiedIdentity? = null,
     ): Result<PasswordRecoveryResult>
 }

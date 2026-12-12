@@ -21,7 +21,7 @@ import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
-import com.clusterjam.mobile.core.ui.components.StatusMessage
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
@@ -37,6 +37,10 @@ fun OrdersListScreen(
     onOpenOrder: (String) -> Unit = {},
     onExploreCatalog: () -> Unit = {},
 ) {
+    TransientFeedback(
+        state.error?.let { stringResource(ordersErrorRes(it)) },
+        tone = FeedbackTone.Error,
+    )
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
@@ -93,20 +97,6 @@ fun OrdersListScreen(
 
             if (state.loading || state.refreshing) {
                 item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            }
-
-            state.error?.let { reason ->
-                item {
-                    StatusMessage(
-                        message = stringResource(ordersErrorRes(reason)),
-                        tone = FeedbackTone.Error,
-                        action = {
-                            TextButton(onClick = onRefresh) {
-                                Text(stringResource(R.string.orders_refresh))
-                            }
-                        },
-                    )
-                }
             }
 
             if (state.orders.isEmpty() && !state.loading && state.error == null) {

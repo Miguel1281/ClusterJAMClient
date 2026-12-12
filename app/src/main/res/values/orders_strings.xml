@@ -81,7 +81,6 @@
 
     <!-- Order Detail & Tracking -->
     <string name="order_detail_title">Detalle del pedido</string>
-    <string name="order_detail_back">Volver</string>
     <string name="order_detail_loading">Cargando información del pedido…</string>
     <string name="order_detail_refresh">Actualizar estado</string>
     <string name="order_detail_folio">Folio %1$s</string>

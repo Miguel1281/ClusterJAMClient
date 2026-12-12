@@ -21,8 +21,6 @@
     <string name="payment_loading">Consultando tu pago…</string>
     <string name="payment_refresh">Consultar estado</string>
     <string name="payment_retry">Volver a intentar</string>
-    <string name="payment_back">Volver</string>
-    <string name="payment_done_action">Volver al catálogo</string>
     <string name="payment_confirming_title">Estamos confirmando\ntu pago.</string>
     <string name="payment_confirming_body">Estamos verificando la confirmación del pago. Si tarda un poco, puedes consultar el estado de nuevo.</string>
     <string name="payment_paid_title">Pago confirmado.</string>

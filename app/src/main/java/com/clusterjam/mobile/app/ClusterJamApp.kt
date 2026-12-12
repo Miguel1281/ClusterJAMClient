@@ -18,9 +18,11 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.app.navigation.AppNavHost
+import com.clusterjam.mobile.core.ui.components.BottomFeedbackHost
 import com.clusterjam.mobile.core.ui.components.BrandHeader
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
-import com.clusterjam.mobile.core.ui.components.StatusMessage
+import com.clusterjam.mobile.core.ui.components.ProvideFeedbackHost
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
 import com.clusterjam.mobile.features.auth.domain.model.SessionState
@@ -72,186 +74,166 @@ fun ClusterJamApp(
                     ),
             color = MaterialTheme.colorScheme.background,
         ) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val noticeHeight = maxHeight * 0.25f
-                Column(Modifier.fillMaxSize()) {
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .heightIn(max = noticeHeight)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        if (recoveryState.step == PasswordRecoveryStep.COMPLETED) {
-                            val cleanupPending =
-                                recoveryState.cleanupFailure != null &&
-                                    state.session is SessionState.AccessDenied
-                            Box(
-                                Modifier.fillMaxWidth().padding(16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(Modifier.widthIn(max = JamSpacing.FormWidth)) {
-                                    StatusMessage(
-                                        message =
-                                            stringResource(
-                                                if (cleanupPending)
-                                                    R.string.auth_password_updated_cleanup
-                                                else R.string.auth_password_updated,
-                                            ),
-                                        tone =
-                                            if (cleanupPending) FeedbackTone.Info
-                                            else FeedbackTone.Success,
-                                        action = {
-                                            TextButton(
-                                                onClick = recoveryViewModel::dismissCompletion,
-                                            ) {
-                                                Text(stringResource(R.string.auth_dismiss_notice))
-                                            }
-                                        },
-                                    )
+            ProvideFeedbackHost {
+                Box(Modifier.fillMaxSize()) {
+                    val cleanupPending =
+                        recoveryState.step == PasswordRecoveryStep.COMPLETED &&
+                            recoveryState.cleanupFailure != null
+                    val recoveryNotice =
+                        recoveryState.notice.takeIf {
+                            recoveryState.step == PasswordRecoveryStep.COMPLETED
+                        }
+                    val context = LocalContext.current
+                    Column(Modifier.fillMaxSize()) {
+                        when (val session = state.session) {
+                            SessionState.Checking -> {
+                                BackHandler {}
+                                SessionStatus {
+                                    CircularProgressIndicator()
+                                    Text(stringResource(R.string.auth_checking_session))
                                 }
                             }
-                        }
-                        state.notice?.let {
-                            Box(
-                                Modifier.fillMaxWidth().padding(16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(Modifier.widthIn(max = JamSpacing.FormWidth)) {
-                                    StatusMessage(
-                                        it.resolve(LocalContext.current),
-                                        tone =
-                                            if (it.resourceId == R.string.auth_logged_out)
-                                                FeedbackTone.Success
-                                            else FeedbackTone.Info,
-                                        action = {
-                                            TextButton(onClick = appViewModel::dismissNotice) {
-                                                Text(stringResource(R.string.auth_dismiss_notice))
-                                            }
+                            is SessionState.AccessDenied -> {
+                                BackHandler(enabled = !state.isBusy, onBack = ::discardSession)
+                                SessionStatus {
+                                    Text(
+                                        stringResource(R.string.auth_access_denied),
+                                        style = MaterialTheme.typography.titleLarge,
+                                    )
+                                    Button(
+                                        onClick = ::discardSession,
+                                        enabled = !state.isBusy,
+                                        modifier =
+                                            Modifier.fillMaxWidth()
+                                                .heightIn(min = JamSpacing.ButtonHeight),
+                                    ) {
+                                        Text(
+                                            stringResource(
+                                                if (cleanupPending)
+                                                    R.string.auth_retry_local_cleanup
+                                                else R.string.auth_use_another_account,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                            is SessionState.RecoverableError -> {
+                                var remaining by
+                                    remember(session.failure) {
+                                        mutableLongStateOf(session.failure.retryAfterMillis ?: 0L)
+                                    }
+                                LaunchedEffect(session.failure) {
+                                    val duration = remaining.coerceAtLeast(0)
+                                    val start = System.currentTimeMillis()
+                                    while (remaining > 0) {
+                                        delay(minOf(remaining, 1000L))
+                                        remaining =
+                                            (duration - (System.currentTimeMillis() - start))
+                                                .coerceAtLeast(
+                                                    0,
+                                                )
+                                    }
+                                }
+                                BackHandler(enabled = !state.isBusy, onBack = ::discardSession)
+                                SessionStatus {
+                                    if (remaining > 0) {
+                                        val seconds =
+                                            remaining / 1000 + if (remaining % 1000 > 0) 1 else 0
+                                        Text(
+                                            pluralStringResource(
+                                                R.plurals.auth_retry_after,
+                                                seconds
+                                                    .coerceAtMost(Int.MAX_VALUE.toLong())
+                                                    .toInt(),
+                                                seconds,
+                                            ),
+                                        )
+                                    }
+                                    Button(
+                                        onClick = appViewModel::retryIdentity,
+                                        enabled = !state.isBusy && remaining == 0L,
+                                        modifier =
+                                            Modifier.fillMaxWidth()
+                                                .heightIn(min = JamSpacing.ButtonHeight),
+                                    ) {
+                                        Text(stringResource(R.string.auth_retry))
+                                    }
+                                    TextButton(
+                                        onClick = ::discardSession,
+                                        enabled = !state.isBusy,
+                                    ) {
+                                        Text(stringResource(R.string.auth_logout_device))
+                                    }
+                                }
+                            }
+                            SessionState.Unauthenticated,
+                            is SessionState.Authenticated -> {
+                                val identity = (session as? SessionState.Authenticated)?.identity
+                                // A denied/unverified identity removes this entire graph and its
+                                // back
+                                // stack.
+                                key(identity?.userId) {
+                                    AppNavHost(
+                                        identity = identity,
+                                        recoveryViewModel = recoveryViewModel,
+                                        loginViewModel = loginViewModel,
+                                        registrationViewModel = registrationViewModel,
+                                        isSessionBusy = state.isBusy,
+                                        onLogout = {
+                                            loginViewModel.clearError()
+                                            appViewModel.logout()
                                         },
+                                        onRefreshIdentity = appViewModel::refreshIdentity,
+                                        paymentViewModel = paymentViewModel,
+                                        paymentSheet = paymentSheet,
+                                        personalizationViewModel = personalizationViewModel,
+                                        onPickDesignPhoto = onPickDesignPhoto,
                                     )
                                 }
                             }
                         }
                     }
-                    when (val session = state.session) {
-                        SessionState.Checking -> {
-                            BackHandler {}
-                            SessionStatus {
-                                CircularProgressIndicator()
-                                Text(stringResource(R.string.auth_checking_session))
+                    val message =
+                        when (val session = state.session) {
+                            is SessionState.AccessDenied -> {
+                                val completion = recoveryNotice?.let {
+                                    stringResource(R.string.auth_password_updated_cleanup)
+                                }
+                                val errors =
+                                    listOfNotNull(session.failure, session.cleanupFailure).map {
+                                        AuthMessageMapper.failure(it).resolve(context)
+                                    }
+                                (listOfNotNull(completion) + errors).distinct().joinToString("\n")
                             }
+                            is SessionState.RecoverableError ->
+                                AuthMessageMapper.failure(session.failure).resolve(context)
+                            else ->
+                                recoveryNotice?.resolve(context) ?: state.notice?.resolve(context)
                         }
-                        is SessionState.AccessDenied -> {
-                            BackHandler(enabled = !state.isBusy, onBack = ::discardSession)
-                            SessionStatus {
-                                Text(
-                                    stringResource(R.string.auth_access_denied),
-                                    style = MaterialTheme.typography.titleLarge,
-                                )
-                                StatusMessage(
-                                    AuthMessageMapper.failure(session.failure)
-                                        .resolve(LocalContext.current),
-                                    FeedbackTone.Error,
-                                )
-                                session.cleanupFailure?.let {
-                                    StatusMessage(
-                                        AuthMessageMapper.failure(it).resolve(LocalContext.current),
-                                        FeedbackTone.Error,
-                                    )
-                                }
-                                Button(
-                                    onClick = ::discardSession,
-                                    enabled = !state.isBusy,
-                                    modifier =
-                                        Modifier.fillMaxWidth()
-                                            .heightIn(min = JamSpacing.ButtonHeight),
-                                ) {
-                                    Text(
-                                        stringResource(
-                                            if (
-                                                recoveryState.step ==
-                                                    PasswordRecoveryStep.COMPLETED &&
-                                                    recoveryState.cleanupFailure != null
-                                            )
-                                                R.string.auth_retry_local_cleanup
-                                            else R.string.auth_use_another_account,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                        is SessionState.RecoverableError -> {
-                            var remaining by
-                                remember(session.failure) {
-                                    mutableLongStateOf(session.failure.retryAfterMillis ?: 0L)
-                                }
-                            LaunchedEffect(session.failure) {
-                                val duration = remaining.coerceAtLeast(0)
-                                val start = System.currentTimeMillis()
-                                while (remaining > 0) {
-                                    delay(minOf(remaining, 1000L))
-                                    remaining =
-                                        (duration - (System.currentTimeMillis() - start))
-                                            .coerceAtLeast(
-                                                0,
-                                            )
-                                }
-                            }
-                            BackHandler(enabled = !state.isBusy, onBack = ::discardSession)
-                            SessionStatus {
-                                StatusMessage(
-                                    AuthMessageMapper.failure(session.failure)
-                                        .resolve(LocalContext.current),
-                                    FeedbackTone.Error,
-                                )
-                                if (remaining > 0) {
-                                    val seconds =
-                                        remaining / 1000 + if (remaining % 1000 > 0) 1 else 0
-                                    Text(
-                                        pluralStringResource(
-                                            R.plurals.auth_retry_after,
-                                            seconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                                            seconds,
-                                        ),
-                                    )
-                                }
-                                Button(
-                                    onClick = appViewModel::retryIdentity,
-                                    enabled = !state.isBusy && remaining == 0L,
-                                    modifier =
-                                        Modifier.fillMaxWidth()
-                                            .heightIn(min = JamSpacing.ButtonHeight),
-                                ) {
-                                    Text(stringResource(R.string.auth_retry))
-                                }
-                                TextButton(onClick = ::discardSession, enabled = !state.isBusy) {
-                                    Text(stringResource(R.string.auth_logout_device))
-                                }
-                            }
-                        }
-                        SessionState.Unauthenticated,
-                        is SessionState.Authenticated -> {
-                            val identity = (session as? SessionState.Authenticated)?.identity
-                            // A denied/unverified identity removes this entire graph and its back
-                            // stack.
-                            key(identity?.userId) {
-                                AppNavHost(
-                                    identity = identity,
-                                    recoveryViewModel = recoveryViewModel,
-                                    loginViewModel = loginViewModel,
-                                    registrationViewModel = registrationViewModel,
-                                    isSessionBusy = state.isBusy,
-                                    onLogout = {
-                                        loginViewModel.clearError()
-                                        appViewModel.logout()
-                                    },
-                                    onRefreshIdentity = appViewModel::refreshIdentity,
-                                    paymentViewModel = paymentViewModel,
-                                    paymentSheet = paymentSheet,
-                                    personalizationViewModel = personalizationViewModel,
-                                    onPickDesignPhoto = onPickDesignPhoto,
-                                )
-                            }
-                        }
+                    TransientFeedback(
+                        message,
+                        tone =
+                            when {
+                                state.session is SessionState.AccessDenied ||
+                                    state.session is SessionState.RecoverableError ->
+                                    FeedbackTone.Error
+                                recoveryNotice != null ||
+                                    state.notice?.resourceId == R.string.auth_logged_out ->
+                                    FeedbackTone.Success
+                                state.notice?.resourceId == R.string.auth_logged_out_locally ->
+                                    FeedbackTone.Info
+                                else -> FeedbackTone.Error
+                            },
+                        onFinished = {
+                            if (recoveryNotice != null) recoveryViewModel.clearCompletionNotice()
+                            else appViewModel.dismissNotice()
+                        },
+                    )
+                    if (
+                        state.session != SessionState.Unauthenticated &&
+                            state.session !is SessionState.Authenticated
+                    ) {
+                        BottomFeedbackHost(Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }

@@ -17,7 +17,7 @@ import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
-import com.clusterjam.mobile.core.ui.components.StatusMessage
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
 import com.clusterjam.mobile.features.profile.domain.model.OnboardingStatus
@@ -157,7 +157,7 @@ private fun ProfileContact(state: ProfileUiState, onRefresh: () -> Unit, enabled
                 Text(stringResource(R.string.profile_loading))
             }
             ProfileLoadStatus.PROVISIONING -> {
-                StatusMessage(
+                Text(
                     stringResource(
                         if (state.automaticRetry) R.string.profile_provisioning_retry
                         else R.string.profile_provisioning,
@@ -166,17 +166,18 @@ private fun ProfileContact(state: ProfileUiState, onRefresh: () -> Unit, enabled
                 if (state.automaticRetry) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             ProfileLoadStatus.ERROR ->
-                state.error?.let {
-                    StatusMessage(it.resolve(LocalContext.current), FeedbackTone.Error)
-                }
+                TransientFeedback(
+                    state.error?.resolve(LocalContext.current),
+                    tone = FeedbackTone.Error,
+                )
             ProfileLoadStatus.READY ->
                 state.snapshot?.profile?.let { profile ->
                     val completed = profile.onboardingStatus == OnboardingStatus.COMPLETED
-                    StatusMessage(
+                    Text(
                         stringResource(
                             if (completed) R.string.profile_completed else R.string.profile_pending,
                         ),
-                        if (completed) FeedbackTone.Success else FeedbackTone.Info,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                     JamPanel {
                         Column(

@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.features.auth.presentation.AuthMessage
@@ -51,19 +52,13 @@ fun LoginScreen(
             AuthFeedback(
                 error = state.error?.takeIf { it.fieldKind() == null },
                 notice = notice,
-                success = true,
-                action =
-                    if (state.emailAwaitingConfirmation != null) {
-                        {
-                            TextButton(
-                                onClick = onEmailConfirmationClick,
-                                enabled = !state.isLoading,
-                            ) {
-                                Text(stringResource(R.string.auth_confirmation_title))
-                            }
-                        }
-                    } else null,
+                noticeTone = FeedbackTone.Success,
             )
+            if (state.emailAwaitingConfirmation != null) {
+                TextButton(onClick = onEmailConfirmationClick, enabled = !state.isLoading) {
+                    Text(stringResource(R.string.auth_confirmation_title))
+                }
+            }
         },
     ) {
         AuthField(

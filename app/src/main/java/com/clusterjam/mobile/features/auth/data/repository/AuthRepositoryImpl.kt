@@ -222,8 +222,11 @@ class AuthRepositoryImpl(
         return capture { sessionMutex.withLock { clearSessionLocked(expected) } }
     }
 
-    override suspend fun requestPasswordRecovery(email: String): Result<Unit> = capture {
-        val normalized = email.trim()
+    override suspend fun requestPasswordRecovery(
+        email: String,
+        expectedIdentity: VerifiedIdentity?,
+    ): Result<Unit> = capture {
+        val normalized = recoveryEmail(email, expectedIdentity)
         validateEmail(normalized)
         val response = apiService.requestPasswordRecovery(PasswordRecoveryRequestDto(normalized))
         if (!response.isSuccessful) throw HttpException(response)
@@ -235,12 +238,13 @@ class AuthRepositoryImpl(
         email: String,
         code: String,
         newPassword: String,
+        expectedIdentity: VerifiedIdentity?,
     ): Result<PasswordRecoveryResult> {
         val expected = generation.get()
         return capture {
             sessionMutex.withLock {
                 ensureCurrent(expected)
-                val normalized = email.trim()
+                val normalized = recoveryEmail(email, expectedIdentity)
                 validateEmail(normalized)
                 AuthValidator.codeError(code)?.let { invalid(it) }
                 AuthValidator.passwordError(newPassword)?.let { invalid(it) }
@@ -259,6 +263,13 @@ class AuthRepositoryImpl(
                 }
             }
         }
+    }
+
+    private fun recoveryEmail(email: String, expectedIdentity: VerifiedIdentity?): String {
+        if (expectedIdentity == null) return email.trim()
+        val identity = (_sessionState.value as? SessionState.Authenticated)?.identity
+        if (identity != expectedIdentity) throw AuthFailure("SESSION_CHANGED")
+        return identity.email.trim()
     }
 
     // Login and email confirmation both establish tokens, then use this verification.

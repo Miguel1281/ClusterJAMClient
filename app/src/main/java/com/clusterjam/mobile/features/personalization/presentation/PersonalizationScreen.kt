@@ -14,13 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.core.ui.components.BackNavigationButton
+import com.clusterjam.mobile.core.ui.components.FeedbackTone
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
 import com.clusterjam.mobile.features.personalization.domain.*
 
@@ -70,18 +70,22 @@ fun PersonalizationScreen(
     cartFeedbackRes: Int? = null,
     cartFeedbackIsError: Boolean = false,
 ) {
+    if (!state.loading) {
+        DesignFeedback(state)
+        if (state.editor) {
+            TransientFeedback(
+                cartFeedbackRes?.let { stringResource(it) },
+                tone = if (cartFeedbackIsError) FeedbackTone.Error else FeedbackTone.Success,
+            )
+        }
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 700.dp).fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = actions.back, modifier = Modifier.testTag("designBack")) {
-                    Icon(
-                        painterResource(R.drawable.ic_arrow_back),
-                        stringResource(R.string.design_back),
-                    )
-                }
+                BackNavigationButton(actions.back, modifier = Modifier.testTag("designBack"))
                 Column(Modifier.weight(1f)) {
                     Text(
                         stringResource(
@@ -119,7 +123,6 @@ fun PersonalizationScreen(
                     images,
                     cartAdding = cartAdding,
                     cartFeedbackRes = cartFeedbackRes,
-                    cartFeedbackIsError = cartFeedbackIsError,
                 )
             else Library(state, actions, images)
         }
@@ -150,7 +153,7 @@ private fun Library(state: PersonalizationUiState, actions: DesignActions, image
                 Text(stringResource(R.string.design_start))
             }
         }
-        item { Feedback(state, actions) }
+        if (state.error != null && !state.uncertain) item { RetryDesignButton(state, actions) }
         if (state.designs.isEmpty() && state.error == null)
             item {
                 Surface(
@@ -255,10 +258,20 @@ private fun Editor(
     images: DesignImages,
     cartAdding: Boolean = false,
     cartFeedbackRes: Int? = null,
-    cartFeedbackIsError: Boolean = false,
 ) {
     var showPreview by remember(state.saved?.id) { mutableStateOf(false) }
     var cartQuantity by remember(state.saved?.id) { mutableIntStateOf(1) }
+    if (
+        !state.dirty &&
+            !state.conflict &&
+            !state.uncertain &&
+            state.analysis?.resolutionStatuses?.any { it == "INSUFFICIENT" } == true
+    ) {
+        TransientFeedback(
+            stringResource(R.string.design_resolution_warning),
+            tone = FeedbackTone.Info,
+        )
+    }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.weight(1f).testTag("designEditorList"),
@@ -274,7 +287,7 @@ private fun Editor(
                 Spacer(Modifier.height(6.dp))
                 Muted(stringResource(R.string.design_intro))
             }
-            item { Feedback(state, actions) }
+            if (state.error != null && !state.uncertain) item { RetryDesignButton(state, actions) }
             if (state.template != null) {
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -515,12 +528,6 @@ private fun Editor(
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Muted(stringResource(R.string.design_estimate_hint), small = true)
-                            if (analysis.resolutionStatuses.any { it == "INSUFFICIENT" })
-                                Text(
-                                    stringResource(R.string.design_resolution_warning),
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
                         }
                     }
                     if (!state.dirty && !state.conflict && !state.uncertain)
@@ -539,35 +546,12 @@ private fun Editor(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.busy || cartAdding) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (cartFeedbackRes != null) {
-                    Surface(
-                        color =
-                            if (cartFeedbackIsError) MaterialTheme.colorScheme.errorContainer
-                            else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                stringResource(cartFeedbackRes),
-                                style = MaterialTheme.typography.bodySmall,
-                                color =
-                                    if (cartFeedbackIsError) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            actions.openCart?.let { goCart ->
-                                TextButton(onClick = goCart) {
-                                    Text(stringResource(R.string.design_go_to_cart))
-                                }
-                            }
+                if (cartFeedbackRes != null)
+                    actions.openCart?.let { goCart ->
+                        TextButton(onClick = goCart) {
+                            Text(stringResource(R.string.design_go_to_cart))
                         }
                     }
-                }
                 val savedDesign = state.saved
                 if (savedDesign != null && state.readyForCart && actions.addToCart != null) {
                     Row(
@@ -734,7 +718,7 @@ private fun PreviewDialog(
 }
 
 @Composable
-private fun Feedback(state: PersonalizationUiState, actions: DesignActions) {
+private fun DesignFeedback(state: PersonalizationUiState) {
     val error = state.error
     val notice = state.notice
     if (error == null && notice == null && !state.frozen) return
@@ -760,32 +744,26 @@ private fun Feedback(state: PersonalizationUiState, actions: DesignActions) {
             notice == PersonalizationNotice.PREVIEW_PENDING -> R.string.design_preview_pending
             else -> R.string.design_frozen_hint
         }
-    Surface(
-        color =
-            if (error != null) MaterialTheme.colorScheme.errorContainer
-            else MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
-            if (state.uncertain)
-                TextButton(onClick = actions.back, enabled = !state.busy) {
-                    Text(stringResource(R.string.design_review_library))
-                }
-            if (error != null && !state.uncertain)
-                TextButton(onClick = actions.reload, enabled = !state.busy) {
-                    Text(
-                        stringResource(
-                            if (state.conflict) R.string.design_load_current
-                            else R.string.design_retry,
-                        ),
-                    )
-                }
-        }
+    TransientFeedback(
+        stringResource(message),
+        tone =
+            when {
+                error != null -> FeedbackTone.Error
+                notice == PersonalizationNotice.SAVED || notice == PersonalizationNotice.COPIED ->
+                    FeedbackTone.Success
+                else -> FeedbackTone.Info
+            },
+    )
+}
+
+@Composable
+private fun RetryDesignButton(state: PersonalizationUiState, actions: DesignActions) {
+    TextButton(onClick = actions.reload, enabled = !state.busy) {
+        Text(
+            stringResource(
+                if (state.conflict) R.string.design_load_current else R.string.design_retry,
+            ),
+        )
     }
 }
 

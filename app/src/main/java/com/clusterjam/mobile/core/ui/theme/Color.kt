@@ -13,4 +13,6 @@ object JamColors {
     val ErrorBackground = Color(0xFFFCECEF)
     val Success = Color(0xFF1C725A)
     val SuccessBackground = Color(0xFFEAF6F0)
+    val Info = Color(0xFF1D4E89)
+    val InfoBackground = Color(0xFFEAF3FE)
 }

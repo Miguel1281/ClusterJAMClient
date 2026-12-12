@@ -7,10 +7,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -23,7 +26,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.clusterjam.mobile.ClusterJamApplication
+import com.clusterjam.mobile.R
 import com.clusterjam.mobile.app.di.ViewModelFactories
+import com.clusterjam.mobile.core.ui.components.BottomFeedbackHost
+import com.clusterjam.mobile.core.ui.components.FeedbackTone
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.features.auth.domain.model.VerifiedIdentity
 import com.clusterjam.mobile.features.auth.presentation.login.LoginScreen
 import com.clusterjam.mobile.features.auth.presentation.login.LoginViewModel
@@ -139,6 +146,7 @@ fun AppNavHost(
     CartBadgePreloadEffect(cartViewModel, identity?.userId, completed)
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
+    var profileSaveNotice by remember { mutableStateOf<Int?>(null) }
     if (
         addressViewModel != null &&
             profileReady &&
@@ -166,6 +174,14 @@ fun AppNavHost(
     }
 
     fun showRoot(route: String) = navController.replaceRoot(route)
+    fun returnToProfile() {
+        if (
+            navController.previousBackStackEntry?.destination?.route == Routes.PROFILE &&
+                navController.popBackStack()
+        )
+            return
+        navController.navigateTopLevelTab(Routes.PROFILE, completed)
+    }
     fun openForm(mode: ProfileFormMode) {
         formViewModel?.begin(mode)
         navController.navigate(
@@ -185,7 +201,12 @@ fun AppNavHost(
     ) {
         if (identity != null && profileReady) {
             val route = backStackEntry?.destination?.route
-            if (route == Routes.PROFILE_GATE) {
+            if (route == Routes.EDIT_PROFILE && formState.saved && !formState.isBusy) {
+                formState.snapshot?.let { profileViewModel?.acceptServerProfile(it) }
+                formViewModel?.close()
+                returnToProfile()
+                profileSaveNotice = R.string.profile_edit_saved
+            } else if (route == Routes.PROFILE_GATE) {
                 when {
                     addressState.stage != AddressStage.LIST -> showRoot(Routes.ADDRESS_FORM)
                     formState.isOpen &&
@@ -264,6 +285,11 @@ fun AppNavHost(
             launchSingleTop = true
         }
     }
+    fun leaveRegistration() {
+        if (registrationState.isBusy) return
+        registrationViewModel.cancel()
+        returnToLogin()
+    }
 
     LaunchedEffect(recoveryState.step, backStackEntry?.destination?.route) {
         if (
@@ -295,6 +321,11 @@ fun AppNavHost(
     BackHandler(
         enabled = recoveryState.isBusy || loginState.isLoading || registrationState.isBusy,
     ) {}
+    TransientFeedback(
+        profileSaveNotice?.let { stringResource(it) },
+        tone = FeedbackTone.Success,
+        onFinished = { profileSaveNotice = null },
+    )
     MainScaffold(
         currentRoute =
             backStackEntry?.destination?.route.takeIf { identity == null || profileReady },
@@ -304,6 +335,7 @@ fun AppNavHost(
         onNavigateToCart = { navController.navigateTopLevelTab(Routes.CART, completed) },
         onNavigateToOrders = { navController.navigateTopLevelTab(Routes.ORDERS, completed) },
         cartBadgeCount = cartState.cartBadgeCount,
+        snackbarHost = { BottomFeedbackHost() },
     ) { paddingValues ->
         NavHost(
             navController = navController,
@@ -348,11 +380,9 @@ fun AppNavHost(
                     )
                 }
                 composable(Routes.REGISTER) {
+                    BackHandler { leaveRegistration() }
                     RegisterScreen(
-                        onNavigateToLogin = {
-                            registrationViewModel.cancel()
-                            returnToLogin()
-                        },
+                        onNavigateToLogin = ::leaveRegistration,
                         onRegisterClick = registrationViewModel::register,
                         isLoading = registrationState.isBusy,
                         error = registrationState.error,
@@ -362,26 +392,23 @@ fun AppNavHost(
                     )
                 }
                 composable(Routes.EMAIL_CONFIRMATION) {
-                    BackHandler(enabled = !registrationState.isBusy) {
-                        registrationViewModel.cancel()
-                        returnToLogin()
-                    }
+                    BackHandler { leaveRegistration() }
                     EmailConfirmationScreen(
                         state = registrationState,
                         onEmailChange = registrationViewModel::changeEmail,
                         onCodeChange = registrationViewModel::changeCode,
                         onConfirm = registrationViewModel::confirmEmail,
                         onResend = registrationViewModel::resendCode,
-                        onBackToLogin = {
-                            registrationViewModel.cancel()
-                            returnToLogin()
-                        },
+                        onBackToLogin = ::leaveRegistration,
                     )
                 }
             }
             composable(Routes.RECOVERY) {
                 DisposableEffect(recoveryViewModel) {
                     onDispose { recoveryViewModel.clearSensitiveFields() }
+                }
+                LaunchedEffect(identity) {
+                    if (identity != null) recoveryViewModel.beginPasswordChange()
                 }
                 fun leaveRecovery() {
                     if (recoveryState.isBusy) return
@@ -396,17 +423,22 @@ fun AppNavHost(
                     }
                 }
                 BackHandler { leaveRecovery() }
-                PasswordRecoveryScreen(
-                    state = recoveryState,
-                    onEmailChange = recoveryViewModel::changeEmail,
-                    onCodeChange = recoveryViewModel::changeCode,
-                    onPasswordChange = recoveryViewModel::changePassword,
-                    onConfirmationChange = recoveryViewModel::changeConfirmation,
-                    onRequestCode = recoveryViewModel::requestCode,
-                    onRecoverPassword = recoveryViewModel::recoverPassword,
-                    onChangeEmail = recoveryViewModel::useAnotherEmail,
-                    onBack = ::leaveRecovery,
-                )
+                if (
+                    identity == null ||
+                        (recoveryState.isPasswordChange && recoveryState.email == identity.email)
+                ) {
+                    PasswordRecoveryScreen(
+                        state = recoveryState,
+                        onEmailChange = recoveryViewModel::changeEmail,
+                        onCodeChange = recoveryViewModel::changeCode,
+                        onPasswordChange = recoveryViewModel::changePassword,
+                        onConfirmationChange = recoveryViewModel::changeConfirmation,
+                        onRequestCode = recoveryViewModel::requestCode,
+                        onRecoverPassword = recoveryViewModel::recoverPassword,
+                        onChangeEmail = recoveryViewModel::useAnotherEmail,
+                        onBack = ::leaveRecovery,
+                    )
+                }
             }
             if (identity != null) {
                 composable(Routes.PROFILE_GATE) {
@@ -643,7 +675,7 @@ fun AppNavHost(
                             onRecoverPasswordClick = {
                                 loginViewModel.clearError()
                                 registrationViewModel.clearNotice()
-                                recoveryViewModel.begin(identity.email)
+                                recoveryViewModel.beginPasswordChange()
                                 navController.navigate(Routes.RECOVERY)
                             },
                             state = profileState,
@@ -670,6 +702,7 @@ fun AppNavHost(
                 }
                 for (route in listOf(Routes.ONBOARDING, Routes.EDIT_PROFILE)) {
                     composable(route) {
+                        BackHandler(enabled = route == Routes.ONBOARDING) {}
                         if (!profileReady)
                             ProfileGateScreen(
                                 profileState,
@@ -686,7 +719,7 @@ fun AppNavHost(
                                         profileViewModel?.acceptServerProfile(it)
                                     }
                                 formViewModel.close()
-                                if (!navController.popBackStack()) showRoot(Routes.PROFILE)
+                                returnToProfile()
                             }
                             ProfileFormScreen(
                                 state = formState,
@@ -697,7 +730,7 @@ fun AppNavHost(
                                 onReload = formViewModel::reload,
                                 onKeepDraft = formViewModel::keepDraft,
                                 onUseServer = formViewModel::useServerValues,
-                                onBack = ::leaveForm,
+                                onBack = if (route == Routes.EDIT_PROFILE) ::leaveForm else null,
                                 onContinue = {
                                     val saved = formState.snapshot
                                     if (
@@ -706,20 +739,8 @@ fun AppNavHost(
                                                 OnboardingStatus.COMPLETED
                                     ) {
                                         profileViewModel?.acceptServerProfile(saved)
-                                        val cameFromCart =
-                                            navController.previousBackStackEntry
-                                                ?.destination
-                                                ?.route == Routes.CART
-                                        val destination =
-                                            if (formState.mode == ProfileFormMode.ONBOARDING)
-                                                Routes.CATALOG
-                                            else Routes.PROFILE
                                         formViewModel.close()
-                                        if (cameFromCart && navController.popBackStack()) {
-                                            // Returned cleanly to Cart after completing profile.
-                                        } else {
-                                            showRoot(destination)
-                                        }
+                                        showRoot(Routes.CATALOG)
                                     }
                                 },
                             )

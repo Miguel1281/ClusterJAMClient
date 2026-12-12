@@ -8,13 +8,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
 import com.clusterjam.mobile.features.auth.presentation.AuthMessage
 import com.clusterjam.mobile.features.auth.presentation.components.AuthFeedback
 import com.clusterjam.mobile.features.auth.presentation.components.AuthField
 import com.clusterjam.mobile.features.auth.presentation.components.AuthForm
 import com.clusterjam.mobile.features.auth.presentation.components.rememberRetrySeconds
-import com.clusterjam.mobile.features.profile.domain.model.OnboardingStatus
 import com.clusterjam.mobile.features.profile.domain.validation.ProfileValidationError
 
 @Composable
@@ -27,18 +27,19 @@ fun ProfileFormScreen(
     onReload: () -> Unit,
     onKeepDraft: () -> Unit,
     onUseServer: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onContinue: () -> Unit,
 ) {
     var discard by remember { mutableStateOf(false) }
+    val editing = state.mode == ProfileFormMode.EDIT
+    val canContinue = !editing && state.saved
     fun leave() {
-        if (!state.isBusy) {
+        if (editing && !state.isBusy && !state.saved && onBack != null) {
             if (state.dirty) discard = true else onBack()
         }
     }
     BackHandler { leave() }
     val remaining = rememberRetrySeconds(state.retryAtMillis)
-    val completed = state.snapshot?.profile?.onboardingStatus == OnboardingStatus.COMPLETED
     AuthForm(
         title =
             stringResource(
@@ -47,34 +48,29 @@ fun ProfileFormScreen(
             ),
         subtitle = stringResource(R.string.profile_form_subtitle),
         feedbackKey = state.error ?: state.needsReview,
+        onBack = if (editing && onBack != null) ::leave else null,
+        backEnabled = !state.isBusy && !state.saved,
         action = {
             PrimaryButton(
                 stringResource(
                     when {
-                        state.saved -> R.string.profile_continue
-                        state.isSaving -> R.string.profile_saving
+                        canContinue -> R.string.profile_continue
+                        state.isSaving || state.saved -> R.string.profile_saving
                         else -> R.string.profile_save
                     },
                 ),
-                onClick = if (state.saved) onContinue else onSave,
-                enabled = if (state.saved) completed else state.canSave && remaining == 0L,
+                onClick = if (canContinue) onContinue else onSave,
+                enabled = canContinue || (state.canSave && remaining == 0L),
                 loading = state.isSaving,
             )
-            TextButton(onClick = ::leave, enabled = !state.isBusy) {
-                Text(stringResource(R.string.profile_back))
-            }
         },
         feedback = {
+            val pendingNotice =
+                state.error?.takeIf { it.resourceId == R.string.profile_saved_pending }
             AuthFeedback(
-                error = state.error,
-                notice =
-                    if (state.saved)
-                        AuthMessage(
-                            if (completed) R.string.profile_saved
-                            else R.string.profile_saved_pending,
-                        )
-                    else null,
-                success = state.saved,
+                error = state.error.takeUnless { pendingNotice != null },
+                notice = if (canContinue) AuthMessage(R.string.profile_saved) else pendingNotice,
+                noticeTone = if (canContinue) FeedbackTone.Success else FeedbackTone.Info,
                 remainingSeconds = remaining,
             )
             if (state.needsReload && !state.isLoading)
@@ -119,7 +115,7 @@ fun ProfileFormScreen(
             onPhoneChange,
             stringResource(R.string.profile_phone),
             enabled = enabled,
-            keyboardType = KeyboardType.Phone,
+            keyboardType = KeyboardType.Number,
             error =
                 if (state.validationError == ProfileValidationError.INVALID_PHONE)
                     stringResource(R.string.profile_validation_phone)
@@ -148,7 +144,7 @@ fun ProfileFormScreen(
                 TextButton(
                     onClick = {
                         discard = false
-                        onBack()
+                        onBack?.invoke()
                     },
                 ) {
                     Text(stringResource(R.string.profile_discard))

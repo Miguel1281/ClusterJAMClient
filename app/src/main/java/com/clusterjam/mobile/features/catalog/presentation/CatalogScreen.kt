@@ -70,11 +70,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.core.ui.components.BottomFeedbackHost
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
+import com.clusterjam.mobile.core.ui.components.ProvideFeedbackHost
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
-import com.clusterjam.mobile.core.ui.components.StatusMessage
+import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.components.jamFieldColors
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
@@ -115,6 +117,11 @@ fun CatalogScreen(
     val focusManager = LocalFocusManager.current
     val gridState = rememberLazyGridState()
     var showFiltersSheet by remember { mutableStateOf(false) }
+    val feedback =
+        if (state.status == CatalogListStatus.ERROR)
+            state.error?.resolve(context) ?: stringResource(R.string.auth_error_unexpected)
+        else state.loadMoreError?.resolve(context)
+    TransientFeedback(feedback, tone = FeedbackTone.Error)
 
     LaunchedEffect(
         gridState,
@@ -307,21 +314,10 @@ fun CatalogScreen(
                 }
                 CatalogListStatus.ERROR -> {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column(
-                            Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(JamSpacing.Large),
-                        ) {
-                            StatusMessage(
-                                message =
-                                    state.error?.resolve(context)
-                                        ?: stringResource(R.string.auth_error_unexpected),
-                                tone = FeedbackTone.Error,
-                            )
-                            PrimaryButton(
-                                text = stringResource(R.string.auth_retry),
-                                onClick = onRefresh,
-                            )
-                        }
+                        PrimaryButton(
+                            text = stringResource(R.string.auth_retry),
+                            onClick = onRefresh,
+                        )
                     }
                 }
                 CatalogListStatus.EMPTY -> {
@@ -345,7 +341,7 @@ fun CatalogScreen(
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             CatalogPaginationFooter(
                                 isLoadingMore = state.isLoadingMore,
-                                loadMoreError = state.loadMoreError?.resolve(context),
+                                hasLoadMoreError = state.loadMoreError != null,
                                 cursorExpired = state.cursorExpiredOnLoadMore,
                                 hasMore = state.hasMore,
                                 onLoadMore = onLoadMore,
@@ -512,7 +508,7 @@ private fun CatalogEmptyCard(filtered: Boolean, onAction: () -> Unit) {
 @Composable
 private fun CatalogPaginationFooter(
     isLoadingMore: Boolean,
-    loadMoreError: String?,
+    hasLoadMoreError: Boolean,
     cursorExpired: Boolean,
     hasMore: Boolean,
     onLoadMore: () -> Unit,
@@ -532,22 +528,14 @@ private fun CatalogPaginationFooter(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            loadMoreError != null -> {
-                StatusMessage(
-                    message = loadMoreError,
-                    tone = FeedbackTone.Error,
-                    action = {
-                        TextButton(onClick = if (cursorExpired) onRefresh else onLoadMore) {
-                            Text(
-                                stringResource(
-                                    if (cursorExpired) R.string.catalog_refresh
-                                    else R.string.auth_retry,
-                                ),
-                            )
-                        }
-                    },
-                )
-            }
+            hasLoadMoreError ->
+                TextButton(onClick = if (cursorExpired) onRefresh else onLoadMore) {
+                    Text(
+                        stringResource(
+                            if (cursorExpired) R.string.catalog_refresh else R.string.auth_retry,
+                        ),
+                    )
+                }
             hasMore -> {
                 OutlinedButton(
                     onClick = onLoadMore,
@@ -586,6 +574,13 @@ private fun CatalogFiltersBottomSheet(
     val maxInvalid = maxPriceText.isNotBlank() && maxParsed == null
     val rangeInverted = minParsed != null && maxParsed != null && minParsed > maxParsed
     val canApply = !minInvalid && !maxInvalid && !rangeInverted
+    val priceErrorRes =
+        when {
+            minInvalid -> R.string.catalog_error_invalid_min_price
+            maxInvalid -> R.string.catalog_error_invalid_max_price
+            rangeInverted -> R.string.catalog_error_price_range_inverted
+            else -> null
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -595,152 +590,159 @@ private fun CatalogFiltersBottomSheet(
             BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
         },
     ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = JamSpacing.Page, vertical = JamSpacing.Small),
-            verticalArrangement = Arrangement.spacedBy(JamSpacing.Large),
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.catalog_filters_title),
-                    style = MaterialTheme.typography.titleLarge,
+        ProvideFeedbackHost {
+            Box {
+                TransientFeedback(
+                    priceErrorRes?.let { stringResource(it) },
+                    tone = FeedbackTone.Error,
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.catalog_filters_close),
-                        modifier = Modifier.size(JamSpacing.Icon),
-                    )
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            if (references.colors.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
-                    Text(
-                        stringResource(R.string.catalog_filters_color),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(JamSpacing.Small),
-                        verticalArrangement = Arrangement.spacedBy(JamSpacing.Small),
+                Column(
+                    Modifier.fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = JamSpacing.Page, vertical = JamSpacing.Small),
+                    verticalArrangement = Arrangement.spacedBy(JamSpacing.Large),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        references.colors.forEach { color ->
-                            val selected = selectedColorId == color.id
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    selectedColorId = if (selected) null else color.id
+                        Text(
+                            stringResource(R.string.catalog_filters_title),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                painterResource(R.drawable.ic_close),
+                                contentDescription = stringResource(R.string.catalog_filters_close),
+                                modifier = Modifier.size(JamSpacing.Icon),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    if (references.colors.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
+                            Text(
+                                stringResource(R.string.catalog_filters_color),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(JamSpacing.Small),
+                                verticalArrangement = Arrangement.spacedBy(JamSpacing.Small),
+                            ) {
+                                references.colors.forEach { color ->
+                                    val selected = selectedColorId == color.id
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            selectedColorId = if (selected) null else color.id
+                                        },
+                                        label = { Text(color.name) },
+                                        leadingIcon = { ColorSwatchDot(color.hex) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        shape = MaterialTheme.shapes.small,
+                                        colors = catalogChipColors(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (references.sizes.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
+                            Text(
+                                stringResource(R.string.catalog_filters_size),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(JamSpacing.Small),
+                                verticalArrangement = Arrangement.spacedBy(JamSpacing.Small),
+                            ) {
+                                references.sizes.forEach { size ->
+                                    val selected = selectedSizeId == size.id
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            selectedSizeId = if (selected) null else size.id
+                                        },
+                                        label = { Text(size.code) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        shape = MaterialTheme.shapes.small,
+                                        colors = catalogChipColors(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
+                        Text(
+                            stringResource(R.string.catalog_filters_price),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(JamSpacing.Medium),
+                        ) {
+                            OutlinedTextField(
+                                value = minPriceText,
+                                onValueChange = { minPriceText = it },
+                                singleLine = true,
+                                isError = minInvalid || rangeInverted,
+                                label = {
+                                    Text(stringResource(R.string.catalog_filters_price_min))
                                 },
-                                label = { Text(color.name) },
-                                leadingIcon = { ColorSwatchDot(color.hex) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                colors = catalogChipColors(),
+                                prefix = { Text("$") },
+                                keyboardOptions =
+                                    KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal,
+                                        imeAction = ImeAction.Next,
+                                    ),
+                                modifier = Modifier.weight(1f),
+                                shape = MaterialTheme.shapes.medium,
+                                colors = jamFieldColors(),
+                            )
+                            OutlinedTextField(
+                                value = maxPriceText,
+                                onValueChange = { maxPriceText = it },
+                                singleLine = true,
+                                isError = maxInvalid || rangeInverted,
+                                label = {
+                                    Text(stringResource(R.string.catalog_filters_price_max))
+                                },
+                                prefix = { Text("$") },
+                                keyboardOptions =
+                                    KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                modifier = Modifier.weight(1f),
+                                shape = MaterialTheme.shapes.medium,
+                                colors = jamFieldColors(),
                             )
                         }
                     }
-                }
-            }
 
-            if (references.sizes.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
-                    Text(
-                        stringResource(R.string.catalog_filters_size),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(JamSpacing.Small),
-                        verticalArrangement = Arrangement.spacedBy(JamSpacing.Small),
-                    ) {
-                        references.sizes.forEach { size ->
-                            val selected = selectedSizeId == size.id
-                            FilterChip(
-                                selected = selected,
-                                onClick = { selectedSizeId = if (selected) null else size.id },
-                                label = { Text(size.code) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                colors = catalogChipColors(),
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
+                        PrimaryButton(
+                            text = stringResource(R.string.catalog_filters_apply),
+                            onClick = {
+                                onApply(selectedColorId, selectedSizeId, minParsed, maxParsed)
+                            },
+                            enabled = canApply,
+                        )
+                        TextButton(
+                            onClick = onClear,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.catalog_filters_clear))
                         }
                     }
+                    Spacer(Modifier.height(JamSpacing.Large))
                 }
+                BottomFeedbackHost(Modifier.align(Alignment.BottomCenter))
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
-                Text(
-                    stringResource(R.string.catalog_filters_price),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(JamSpacing.Medium),
-                ) {
-                    OutlinedTextField(
-                        value = minPriceText,
-                        onValueChange = { minPriceText = it },
-                        singleLine = true,
-                        isError = minInvalid || rangeInverted,
-                        label = { Text(stringResource(R.string.catalog_filters_price_min)) },
-                        prefix = { Text("$") },
-                        keyboardOptions =
-                            KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                                imeAction = ImeAction.Next,
-                            ),
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = jamFieldColors(),
-                    )
-                    OutlinedTextField(
-                        value = maxPriceText,
-                        onValueChange = { maxPriceText = it },
-                        singleLine = true,
-                        isError = maxInvalid || rangeInverted,
-                        label = { Text(stringResource(R.string.catalog_filters_price_max)) },
-                        prefix = { Text("$") },
-                        keyboardOptions =
-                            KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                                imeAction = ImeAction.Done,
-                            ),
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = jamFieldColors(),
-                    )
-                }
-                val priceErrorRes =
-                    when {
-                        minInvalid -> R.string.catalog_error_invalid_min_price
-                        maxInvalid -> R.string.catalog_error_invalid_max_price
-                        rangeInverted -> R.string.catalog_error_price_range_inverted
-                        else -> null
-                    }
-                if (priceErrorRes != null) {
-                    StatusMessage(stringResource(priceErrorRes), FeedbackTone.Error)
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
-                PrimaryButton(
-                    text = stringResource(R.string.catalog_filters_apply),
-                    onClick = { onApply(selectedColorId, selectedSizeId, minParsed, maxParsed) },
-                    enabled = canApply,
-                )
-                TextButton(
-                    onClick = onClear,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.catalog_filters_clear))
-                }
-            }
-            Spacer(Modifier.height(JamSpacing.Large))
         }
     }
 }
