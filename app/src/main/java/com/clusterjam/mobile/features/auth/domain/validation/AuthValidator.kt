@@ -22,8 +22,9 @@ object AuthValidator {
 
     fun hasDigit(password: String): Boolean = password.any { it in '0'..'9' }
 
-    fun hasSpecialCharacter(password: String): Boolean =
-        password.any { !it.isLetterOrDigit() && !it.isWhitespace() && !it.isISOControl() }
+    fun hasSpecialCharacter(password: String): Boolean = password.any {
+        !it.isLetterOrDigit() && !it.isWhitespace() && !it.isISOControl()
+    }
 
     // Existing accounts must remain accessible through login and recovery.
     fun emailError(email: String, maximum: Int = MAX_EXISTING_EMAIL_LENGTH): AuthValidationError? =

@@ -128,8 +128,6 @@ class InputFieldsJvmTest {
         compose.onNodeWithText("Correo pendiente de confirmar").assertExists()
         compose.onNodeWithText("cliente@ejemplo.com").assertExists()
         compose.onNode(hasText("cliente@ejemplo.com") and hasSetTextAction()).assertDoesNotExist()
-        compose
-            .onNodeWithText("Puedes cambiar el correo", substring = true)
-            .assertDoesNotExist()
+        compose.onNodeWithText("Puedes cambiar el correo", substring = true).assertDoesNotExist()
     }
 }
