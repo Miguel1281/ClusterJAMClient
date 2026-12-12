@@ -89,6 +89,8 @@ fun PasswordRecoveryScreen(
                 stringResource(R.string.auth_recovery_code),
                 enabled = !state.isBusy,
                 keyboardType = KeyboardType.NumberPassword,
+                maxLength = 6,
+                digitsOnly = true,
                 error =
                     fieldMessage(state.error, AuthFieldKind.Code)
                         ?: codeError?.let { stringResource(AuthMessageMapper.validation(it)) },
@@ -99,17 +101,20 @@ fun PasswordRecoveryScreen(
                 stringResource(R.string.auth_recovery_password),
                 enabled = !state.isBusy,
                 password = true,
+                maxLength = AuthValidator.MAX_PASSWORD_LENGTH,
                 hint = stringResource(R.string.auth_password_hint),
                 error =
                     fieldMessage(state.error, AuthFieldKind.Password)
                         ?: passwordError?.let { stringResource(AuthMessageMapper.validation(it)) },
             )
+            PasswordRequirements(state.password)
             AuthField(
                 state.confirmation,
                 onConfirmationChange,
                 stringResource(R.string.auth_recovery_confirmation),
                 enabled = !state.isBusy,
                 password = true,
+                maxLength = AuthValidator.MAX_PASSWORD_LENGTH,
                 error = if (mismatch) stringResource(R.string.auth_password_mismatch) else null,
                 onDone = { if (canRecover) onRecoverPassword() },
             )
@@ -126,6 +131,7 @@ fun PasswordRecoveryScreen(
                 stringResource(R.string.auth_recovery_email),
                 enabled = !state.isBusy,
                 keyboardType = KeyboardType.Email,
+                maxLength = AuthValidator.MAX_EXISTING_EMAIL_LENGTH,
                 error =
                     fieldMessage(state.error, AuthFieldKind.Email)
                         ?: emailError?.let { stringResource(AuthMessageMapper.validation(it)) },

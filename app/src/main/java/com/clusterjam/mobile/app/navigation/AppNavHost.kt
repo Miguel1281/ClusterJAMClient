@@ -368,7 +368,6 @@ fun AppNavHost(
                     }
                     EmailConfirmationScreen(
                         state = registrationState,
-                        onEmailChange = registrationViewModel::changeEmail,
                         onCodeChange = registrationViewModel::changeCode,
                         onConfirm = registrationViewModel::confirmEmail,
                         onResend = registrationViewModel::resendCode,

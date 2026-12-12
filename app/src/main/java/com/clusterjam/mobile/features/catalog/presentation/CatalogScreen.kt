@@ -78,6 +78,7 @@ import com.clusterjam.mobile.core.ui.components.StatusMessage
 import com.clusterjam.mobile.core.ui.components.jamFieldColors
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
+import com.clusterjam.mobile.core.validation.TextInputRules
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
 import com.clusterjam.mobile.features.catalog.domain.model.CatalogFilter
 import com.clusterjam.mobile.features.catalog.domain.model.CatalogReferences
@@ -164,7 +165,16 @@ fun CatalogScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Small)) {
                     OutlinedTextField(
                         value = state.searchQuery,
-                        onValueChange = onSearchQueryChange,
+                        onValueChange = {
+                            if (
+                                TextInputRules.withinLimit(
+                                    state.searchQuery,
+                                    it,
+                                    CatalogFilterValidator.MAX_NAME_LENGTH,
+                                ) && !it.any(Char::isISOControl)
+                            )
+                                onSearchQueryChange(it)
+                        },
                         singleLine = true,
                         isError = state.searchError != null,
                         label = { Text(stringResource(R.string.catalog_search_label)) },
@@ -185,10 +195,18 @@ fun CatalogScreen(
                                     }
                                 }
                             } else null,
-                        supportingText =
-                            state.searchError?.let { error ->
-                                { Text(error.resolve(context)) }
-                            },
+                        supportingText = {
+                            Column {
+                                state.searchError?.let { Text(it.resolve(context)) }
+                                Text(
+                                    stringResource(
+                                        R.string.input_character_count,
+                                        TextInputRules.length(state.searchQuery),
+                                        CatalogFilterValidator.MAX_NAME_LENGTH,
+                                    ),
+                                )
+                            }
+                        },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions =
                             KeyboardActions(
@@ -684,10 +702,15 @@ private fun CatalogFiltersBottomSheet(
                 ) {
                     OutlinedTextField(
                         value = minPriceText,
-                        onValueChange = { minPriceText = it },
+                        onValueChange = {
+                            if (CatalogFilterValidator.allowsPriceInput(it)) minPriceText = it
+                        },
                         singleLine = true,
                         isError = minInvalid || rangeInverted,
                         label = { Text(stringResource(R.string.catalog_filters_price_min)) },
+                        supportingText = {
+                            Text(stringResource(R.string.catalog_price_input_hint))
+                        },
                         prefix = { Text("$") },
                         keyboardOptions =
                             KeyboardOptions(
@@ -700,10 +723,15 @@ private fun CatalogFiltersBottomSheet(
                     )
                     OutlinedTextField(
                         value = maxPriceText,
-                        onValueChange = { maxPriceText = it },
+                        onValueChange = {
+                            if (CatalogFilterValidator.allowsPriceInput(it)) maxPriceText = it
+                        },
                         singleLine = true,
                         isError = maxInvalid || rangeInverted,
                         label = { Text(stringResource(R.string.catalog_filters_price_max)) },
+                        supportingText = {
+                            Text(stringResource(R.string.catalog_price_input_hint))
+                        },
                         prefix = { Text("$") },
                         keyboardOptions =
                             KeyboardOptions(

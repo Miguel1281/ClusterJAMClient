@@ -90,6 +90,12 @@ class AuthMessageMapperTest {
                 AuthValidationError.INVALID_EMAIL to R.string.auth_validation_email,
                 AuthValidationError.PASSWORD_REQUIRED to R.string.auth_validation_password_required,
                 AuthValidationError.PASSWORD_TOO_SHORT to R.string.auth_validation_password_short,
+                AuthValidationError.PASSWORD_TOO_LONG to R.string.auth_validation_password_long,
+                AuthValidationError.PASSWORD_MISSING_CASE to R.string.auth_validation_password_case,
+                AuthValidationError.PASSWORD_MISSING_DIGIT to
+                    R.string.auth_validation_password_digit,
+                AuthValidationError.PASSWORD_MISSING_SPECIAL to
+                    R.string.auth_validation_password_special,
                 AuthValidationError.INVALID_CODE to R.string.auth_validation_code,
                 AuthValidationError.RECOVERY_CODE_REQUIRED to R.string.auth_validation_request_code,
             )

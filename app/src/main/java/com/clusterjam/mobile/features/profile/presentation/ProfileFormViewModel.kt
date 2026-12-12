@@ -3,6 +3,7 @@ package com.clusterjam.mobile.features.profile.presentation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.clusterjam.mobile.core.validation.TextInputRules
 import com.clusterjam.mobile.features.auth.domain.model.SessionState
 import com.clusterjam.mobile.features.auth.domain.repository.AuthRepository
 import com.clusterjam.mobile.features.profile.domain.model.ProfileChanges
@@ -85,7 +86,7 @@ class ProfileFormViewModel(
 
     fun changeName(value: String) = change { it.copy(fullName = value) }
 
-    fun changePhone(value: String) = change { it.copy(phone = value) }
+    fun changePhone(value: String) = change { it.copy(phone = TextInputRules.digits(value)) }
 
     fun changeEmail(value: String) = change { it.copy(contactEmail = value) }
 
@@ -167,7 +168,11 @@ class ProfileFormViewModel(
         val owner = currentOwner() ?: return
         if (!visible || !form.canSave || System.currentTimeMillis() < form.retryAtMillis) return
         val changes =
-            ProfileChanges(form.fullName.trim(), form.phone.trim(), form.contactEmail.trim())
+            ProfileChanges(
+                TextInputRules.normalizeText(form.fullName),
+                form.phone.trim(),
+                form.contactEmail.trim(),
+            )
         val invalid =
             ProfileValidator.nameError(form.fullName)
                 ?: ProfileValidator.phoneError(form.phone)

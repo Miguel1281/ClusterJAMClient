@@ -1,5 +1,6 @@
 package com.clusterjam.mobile.features.profile.domain.validation
 
+import com.clusterjam.mobile.core.validation.TextInputRules
 import com.clusterjam.mobile.features.auth.domain.validation.AuthValidator
 import com.clusterjam.mobile.features.profile.domain.model.ProfileChanges
 
@@ -11,27 +12,26 @@ enum class ProfileValidationError {
 }
 
 object ProfileValidator {
+    const val MAX_NAME_LENGTH = 80
+    const val MAX_PHONE_LENGTH = 15
+
     fun nameError(value: String): ProfileValidationError? {
         val text = value.trim()
         return ProfileValidationError.INVALID_NAME.takeIf {
-            text.isBlank() ||
-                text.codePointCount(0, text.length) > 120 ||
-                text.any(Char::isISOControl)
+            TextInputRules.length(text) > MAX_NAME_LENGTH || !TextInputRules.isName(text)
         }
     }
 
     fun phoneError(value: String): ProfileValidationError? {
         val text = value.trim()
         return ProfileValidationError.INVALID_PHONE.takeIf {
-            text.length > 30 ||
-                !Regex("^\\+?[0-9 ().-]+$").matches(text) ||
-                text.count { it in '0'..'9' } !in 7..15
+            !Regex("^[0-9]{7,15}$").matches(text)
         }
     }
 
     fun contactEmailError(value: String): ProfileValidationError? =
         ProfileValidationError.INVALID_CONTACT_EMAIL.takeIf {
-            AuthValidator.emailError(value.trim()) != null || value.trim().any(Char::isISOControl)
+            AuthValidator.emailError(value.trim(), AuthValidator.MAX_EMAIL_LENGTH) != null
         }
 
     fun changesError(changes: ProfileChanges): ProfileValidationError? {

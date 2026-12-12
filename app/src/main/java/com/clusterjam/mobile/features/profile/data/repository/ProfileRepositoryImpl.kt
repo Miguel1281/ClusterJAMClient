@@ -1,6 +1,7 @@
 package com.clusterjam.mobile.features.profile.data.repository
 
 import com.clusterjam.mobile.core.network.SessionAccess
+import com.clusterjam.mobile.core.validation.TextInputRules
 import com.clusterjam.mobile.features.profile.data.mapper.isProfileRevision
 import com.clusterjam.mobile.features.profile.data.mapper.mapProfileError
 import com.clusterjam.mobile.features.profile.data.mapper.toAddressBook
@@ -122,7 +123,7 @@ class ProfileRepositoryImpl(
             throw ProfileFailure("PRECONDITION_REQUIRED", status = 428)
         val normalized =
             changes.copy(
-                fullName = changes.fullName?.trim(),
+                fullName = changes.fullName?.let(TextInputRules::normalizeText),
                 phone = changes.phone?.trim(),
                 contactEmail = changes.contactEmail?.trim(),
             )
