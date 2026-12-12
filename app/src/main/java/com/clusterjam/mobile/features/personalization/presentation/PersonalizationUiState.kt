@@ -12,6 +12,7 @@ enum class PersonalizationNotice {
 
 data class PersonalizationUiState(
     val editor: Boolean = false,
+    val openedFromLibrary: Boolean = false,
     val loading: Boolean = false,
     val busy: Boolean = false,
     val uploading: Boolean = false,

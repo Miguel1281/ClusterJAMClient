@@ -15,6 +15,7 @@ fun CartRoute(
     onManageAddresses: () -> Unit,
     onCompleteProfile: () -> Unit,
     onCheckoutAccepted: (String) -> Unit,
+    profileCompleted: Boolean = true,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -61,6 +62,7 @@ fun CartRoute(
         resolvePreviewUrl = { designId, previewId ->
             viewModel.resolveDesignPreview(designId, previewId).map { it.url }
         },
+        profileCompleted = profileCompleted,
     )
 }
 

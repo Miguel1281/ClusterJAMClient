@@ -37,7 +37,7 @@ fun ProfileFormScreen(
     val editing = state.mode == ProfileFormMode.EDIT
     val canContinue = !editing && state.saved
     fun leave() {
-        if (editing && !state.isBusy && !state.saved && onBack != null) {
+        if (!state.isBusy && !state.saved && onBack != null) {
             if (state.dirty) discard = true else onBack()
         }
     }
@@ -51,7 +51,7 @@ fun ProfileFormScreen(
             ),
         subtitle = stringResource(R.string.profile_form_subtitle),
         feedbackKey = state.error ?: state.needsReview,
-        onBack = if (editing && onBack != null) ::leave else null,
+        onBack = if (onBack != null) ::leave else null,
         backEnabled = !state.isBusy && !state.saved,
         action = {
             PrimaryButton(

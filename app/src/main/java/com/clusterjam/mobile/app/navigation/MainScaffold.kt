@@ -18,6 +18,7 @@ fun MainScaffold(
     onNavigateToOrders: () -> Unit = {},
     cartBadgeCount: Int = 0,
     snackbarHost: @Composable () -> Unit = {},
+    profileIncomplete: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val showBottomBar =
@@ -88,10 +89,18 @@ fun MainScaffold(
                         )
                         NavigationBarItem(
                             icon = {
-                                Icon(
-                                    painterResource(R.drawable.ic_profile),
-                                    contentDescription = null,
-                                )
+                                BadgedBox(
+                                    badge = {
+                                        if (profileIncomplete) {
+                                            Badge()
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_profile),
+                                        contentDescription = null,
+                                    )
+                                }
                             },
                             label = { Text(stringResource(R.string.nav_profile)) },
                             selected = currentRoute == Routes.PROFILE,

@@ -651,4 +651,35 @@ class OrdersScreensJvmTest {
         compose.onNodeWithText("Código postal: 06000").assertExists()
         compose.onNodeWithText("MX").assertDoesNotExist()
     }
+
+    @Test
+    fun incompleteProfileBlocksCheckoutConfirmationAndOffersCompleteProfileAction() {
+        var openedProfile = false
+        val cart = sampleCart()
+        val quote = sampleQuote(DeliveryMode.RECOLECCION)
+        compose.setContent {
+            ClusterJAMClientTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    CartScreen(
+                        state = CartUiState(cart = cart, quote = quote),
+                        actions = CartActions(completeProfile = { openedProfile = true }),
+                        nowMillisProvider = { now },
+                        profileCompleted = false,
+                    )
+                }
+            }
+        }
+        compose
+            .onNodeWithText(compose.activity.getString(R.string.orders_error_profile_incomplete))
+            .assertExists()
+        compose
+            .onNodeWithText(
+                compose.activity.getString(R.string.cart_checkout_action, "$276.00 MXN"),
+            )
+            .assertIsNotEnabled()
+        compose
+            .onNodeWithText(compose.activity.getString(R.string.cart_checkout_complete_profile))
+            .performClick()
+        assertTrue(openedProfile)
+    }
 }

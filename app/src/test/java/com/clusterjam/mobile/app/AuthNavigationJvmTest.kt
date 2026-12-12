@@ -175,23 +175,26 @@ class AuthNavigationJvmTest {
     }
 
     @Test
-    fun onboardingStaysOpenUntilTheServerConfirmsCompletion() {
+    fun pendingProfileEntersCatalogAndCompletesOnboardingFromProfile() {
         val profiles = ProfileResponses(OnboardingStatus.PENDING)
         authenticate(VerifiedIdentity("client", email, AppRole.CLIENT))
         launch(profiles)
+        compose
+            .onNode(hasText(label(R.string.nav_catalog)) and hasClickAction())
+            .assertIsDisplayed()
+        click(R.string.nav_profile)
+        node(R.string.profile_pending).assertIsDisplayed()
+        click(R.string.profile_onboarding_title)
         node(R.string.profile_onboarding_title).assertIsDisplayed()
-        compose.onNodeWithContentDescription(label(R.string.nav_back)).assertDoesNotExist()
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        node(R.string.profile_onboarding_title).assertIsDisplayed()
+        compose.onNodeWithContentDescription(label(R.string.nav_back)).assertIsDisplayed()
         click(R.string.profile_save)
         assertNotice(R.string.profile_saved_pending)
         node(R.string.profile_continue).assertDoesNotExist()
         profiles.nextStatus = OnboardingStatus.COMPLETED
         click(R.string.profile_save)
         click(R.string.profile_continue)
-        compose
-            .onNode(hasText(label(R.string.nav_catalog)) and hasClickAction())
-            .assertIsDisplayed()
+        compose.onNodeWithText("Mi perfil").assertIsDisplayed()
+        node(R.string.profile_completed).assertIsDisplayed()
     }
 
     private fun authenticate(customer: VerifiedIdentity) {

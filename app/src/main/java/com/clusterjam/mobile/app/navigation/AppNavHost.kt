@@ -143,7 +143,7 @@ fun AppNavHost(
     val completed =
         profileReady &&
             profileState.snapshot?.profile?.onboardingStatus == OnboardingStatus.COMPLETED
-    CartBadgePreloadEffect(cartViewModel, identity?.userId, completed)
+    CartBadgePreloadEffect(cartViewModel, identity?.userId, completed = identity != null)
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     var profileSaveNotice by remember { mutableStateOf<Int?>(null) }
@@ -154,11 +154,7 @@ fun AppNavHost(
     ) {
         ProfileLifecycle(addressViewModel::onVisible, addressViewModel::onHidden)
     }
-    if (
-        catalogListViewModel != null &&
-            completed &&
-            backStackEntry?.destination?.route == Routes.CATALOG
-    ) {
+    if (catalogListViewModel != null && backStackEntry?.destination?.route == Routes.CATALOG) {
         ProfileLifecycle(catalogListViewModel::onVisible, catalogListViewModel::onHidden)
     }
     val startDestination = remember {
@@ -167,7 +163,9 @@ fun AppNavHost(
                 paymentViewModel?.resumablePaymentId(identity.userId)?.let(Routes::payment)
                     ?: if (personalizationViewModel?.resumable(identity.userId) == true)
                         Routes.PERSONALIZATION
-                    else Routes.PROFILE_GATE
+                    else if (formState.isOpen || addressState.stage != AddressStage.LIST)
+                        Routes.PROFILE_GATE
+                    else Routes.CATALOG
             registrationState.step == RegistrationStep.WAITING_CODE -> Routes.EMAIL_CONFIRMATION
             else -> Routes.LOGIN
         }
@@ -221,13 +219,9 @@ fun AppNavHost(
                             else Routes.ONBOARDING,
                         )
                     }
-                    completed -> {
+                    else -> {
                         formViewModel?.close()
                         showRoot(Routes.CATALOG)
-                    }
-                    else -> {
-                        formViewModel?.begin(ProfileFormMode.ONBOARDING)
-                        showRoot(Routes.ONBOARDING)
                     }
                 }
             } else if (route == Routes.ADDRESSES && addressState.stage != AddressStage.LIST) {
@@ -238,18 +232,6 @@ fun AppNavHost(
                     !addressState.isWriting
             ) {
                 showRoot(Routes.ADDRESSES)
-            } else if (
-                route in
-                    setOf(
-                        Routes.CATALOG,
-                        Routes.CATALOG_DETAIL,
-                        Routes.CART,
-                        Routes.ORDERS,
-                        Routes.ORDER_DETAIL,
-                    ) && !completed
-            ) {
-                formViewModel?.begin(ProfileFormMode.ONBOARDING)
-                showRoot(Routes.ONBOARDING)
             } else if (
                 route == Routes.ONBOARDING && completed && !formState.saved && !formState.isBusy
             ) {
@@ -274,7 +256,7 @@ fun AppNavHost(
                     !formState.isOpen &&
                     !formState.saved
             ) {
-                showRoot(if (completed) Routes.PROFILE else Routes.PROFILE_GATE)
+                showRoot(Routes.PROFILE)
             }
         }
     }
@@ -327,15 +309,15 @@ fun AppNavHost(
         onFinished = { profileSaveNotice = null },
     )
     MainScaffold(
-        currentRoute =
-            backStackEntry?.destination?.route.takeIf { identity == null || profileReady },
-        catalogEnabled = completed,
-        onNavigateToCatalog = { navController.navigateTopLevelTab(Routes.CATALOG, completed) },
-        onNavigateToProfile = { navController.navigateTopLevelTab(Routes.PROFILE, completed) },
-        onNavigateToCart = { navController.navigateTopLevelTab(Routes.CART, completed) },
-        onNavigateToOrders = { navController.navigateTopLevelTab(Routes.ORDERS, completed) },
+        currentRoute = backStackEntry?.destination?.route,
+        catalogEnabled = true,
+        onNavigateToCatalog = { navController.navigateTopLevelTab(Routes.CATALOG, true) },
+        onNavigateToProfile = { navController.navigateTopLevelTab(Routes.PROFILE, true) },
+        onNavigateToCart = { navController.navigateTopLevelTab(Routes.CART, true) },
+        onNavigateToOrders = { navController.navigateTopLevelTab(Routes.ORDERS, true) },
         cartBadgeCount = cartState.cartBadgeCount,
         snackbarHost = { BottomFeedbackHost() },
+        profileIncomplete = profileReady && !completed,
     ) { paddingValues ->
         NavHost(
             navController = navController,
@@ -449,7 +431,7 @@ fun AppNavHost(
                     )
                 }
                 composable(Routes.CATALOG) {
-                    if (completed && catalogListViewModel != null) {
+                    if (catalogListViewModel != null) {
                         CatalogScreen(
                             state = catalogState,
                             imageLoader = container?.imageLoader,
@@ -482,7 +464,7 @@ fun AppNavHost(
                     arguments = listOf(navArgument("productId") { type = NavType.StringType }),
                 ) { entry ->
                     val productId = entry.arguments?.getString("productId").orEmpty()
-                    if (completed && factory != null) {
+                    if (factory != null) {
                         val detailViewModel: ProductDetailViewModel = viewModel(factory = factory)
                         val detailState by detailViewModel.uiState.collectAsStateWithLifecycle()
                         LaunchedEffect(productId) {
@@ -526,7 +508,7 @@ fun AppNavHost(
                     }
                 }
                 composable(Routes.CART) {
-                    if (completed && cartViewModel != null && container != null) {
+                    if (cartViewModel != null && container != null) {
                         CartRoute(
                             viewModel = cartViewModel,
                             imageLoader = container.personalizationImageLoader,
@@ -534,12 +516,18 @@ fun AppNavHost(
                             onManageAddresses = {
                                 navController.navigate(Routes.ADDRESSES) { launchSingleTop = true }
                             },
-                            onCompleteProfile = { openForm(ProfileFormMode.EDIT) },
+                            onCompleteProfile = {
+                                openForm(
+                                    if (completed) ProfileFormMode.EDIT
+                                    else ProfileFormMode.ONBOARDING,
+                                )
+                            },
                             onCheckoutAccepted = { orderId ->
                                 navController.navigate(Routes.orderDetail(orderId)) {
                                     launchSingleTop = true
                                 }
                             },
+                            profileCompleted = !profileReady || completed,
                         )
                     } else {
                         ProfileGateScreen(
@@ -551,7 +539,7 @@ fun AppNavHost(
                     }
                 }
                 composable(Routes.ORDERS) {
-                    if (completed && ordersListViewModel != null) {
+                    if (ordersListViewModel != null) {
                         OrdersListRoute(
                             viewModel = ordersListViewModel,
                             onOpenOrder = { orderId ->
@@ -575,7 +563,7 @@ fun AppNavHost(
                     arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
                 ) { entry ->
                     val orderId = entry.arguments?.getString("orderId").orEmpty()
-                    if (completed && factory != null && container != null) {
+                    if (factory != null && container != null) {
                         val detailViewModel: OrderDetailViewModel = viewModel(factory = factory)
                         OrderDetailRoute(
                             orderId = orderId,
@@ -615,11 +603,11 @@ fun AppNavHost(
                             paymentSheet,
                             onBack = {
                                 model.close()
-                                navController.exitPayment(completed)
+                                navController.exitPayment(catalogEnabled = true)
                             },
                             onDone = {
                                 model.close()
-                                navController.exitPayment(completed, returnToOrder)
+                                navController.exitPayment(catalogEnabled = true, returnToOrder)
                             },
                         )
                     } else
@@ -636,26 +624,21 @@ fun AppNavHost(
                             personalizationViewModel,
                             container.personalizationImageLoader,
                             onBack = {
-                                if (!navController.popBackStack()) showRoot(Routes.PROFILE)
+                                if (!navController.popBackStack()) showRoot(Routes.CATALOG)
                             },
                             onCatalog = { showRoot(Routes.CATALOG) },
                             onPickPhoto = onPickDesignPhoto,
                             onAddToCart =
-                                if (completed && cartViewModel != null) {
+                                if (cartViewModel != null) {
                                     { variantId, designId, quantity ->
                                         cartViewModel
                                             .addDesignToCart(variantId, designId, quantity)
                                             .map { Unit }
                                     }
                                 } else null,
-                            onOpenCart =
-                                if (completed) {
-                                    {
-                                        navController.navigate(Routes.CART) {
-                                            launchSingleTop = true
-                                        }
-                                    }
-                                } else null,
+                            onOpenCart = {
+                                navController.navigate(Routes.CART) { launchSingleTop = true }
+                            },
                         )
                 }
                 composable(Routes.PROFILE) {
@@ -701,7 +684,6 @@ fun AppNavHost(
                 }
                 for (route in listOf(Routes.ONBOARDING, Routes.EDIT_PROFILE)) {
                     composable(route) {
-                        BackHandler(enabled = route == Routes.ONBOARDING) {}
                         if (!profileReady)
                             ProfileGateScreen(
                                 profileState,
@@ -718,7 +700,7 @@ fun AppNavHost(
                                         profileViewModel?.acceptServerProfile(it)
                                     }
                                 formViewModel.close()
-                                returnToProfile()
+                                if (!navController.popBackStack()) returnToProfile()
                             }
                             ProfileFormScreen(
                                 state = formState,
@@ -729,7 +711,7 @@ fun AppNavHost(
                                 onReload = formViewModel::reload,
                                 onKeepDraft = formViewModel::keepDraft,
                                 onUseServer = formViewModel::useServerValues,
-                                onBack = if (route == Routes.EDIT_PROFILE) ::leaveForm else null,
+                                onBack = ::leaveForm,
                                 onContinue = {
                                     val saved = formState.snapshot
                                     if (
@@ -738,8 +720,17 @@ fun AppNavHost(
                                                 OnboardingStatus.COMPLETED
                                     ) {
                                         profileViewModel?.acceptServerProfile(saved)
+                                        val previousRoute =
+                                            navController.previousBackStackEntry?.destination?.route
                                         formViewModel.close()
-                                        showRoot(Routes.CATALOG)
+                                        if (
+                                            previousRoute in setOf(Routes.CART, Routes.PROFILE) &&
+                                                navController.popBackStack()
+                                        ) {
+                                            // Returned cleanly to Cart or Profile after completion.
+                                        } else {
+                                            showRoot(Routes.CATALOG)
+                                        }
                                     }
                                 },
                             )
