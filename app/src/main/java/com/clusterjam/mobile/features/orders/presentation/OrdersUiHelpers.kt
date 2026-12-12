@@ -18,6 +18,7 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.core.ui.components.AddressDetails
 import com.clusterjam.mobile.features.orders.domain.*
 import com.clusterjam.mobile.features.profile.domain.model.AddressFields
 import java.text.SimpleDateFormat
@@ -90,18 +91,32 @@ internal fun formatCountdown(remainingMillis: Long): String {
     return String.format(Locale.US, "%02d:%02d", minutes, seconds)
 }
 
-internal fun formatHistoricalAddress(address: HistoricalShippingAddress): String {
-    val interior = address.interiorNumber?.takeIf { it.isNotBlank() }?.let { " Int. $it" }.orEmpty()
-    return buildString {
-        append("${address.street} ${address.exteriorNumber}$interior\n")
-        append("${address.neighborhood}, ${address.municipality}\n")
-        append("${address.state}, C.P. ${address.postalCode}, ${address.country}")
-    }
+@Composable
+internal fun HistoricalAddressDetails(address: HistoricalShippingAddress) {
+    AddressDetails(
+        recipient = address.recipient,
+        street = address.street,
+        exteriorNumber = address.exteriorNumber,
+        interiorNumber = address.interiorNumber,
+        neighborhood = address.neighborhood,
+        municipality = address.municipality,
+        state = address.state,
+        postalCode = address.postalCode,
+    )
 }
 
-internal fun formatProfileAddress(fields: AddressFields): String {
-    val interior = fields.interiorNumber?.takeIf { it.isNotBlank() }?.let { " Int. $it" }.orEmpty()
-    return "${fields.street} ${fields.exteriorNumber}$interior, ${fields.neighborhood}, ${fields.municipality}, ${fields.state} C.P. ${fields.postalCode} (${fields.country})"
+@Composable
+internal fun ProfileAddressDetails(fields: AddressFields) {
+    AddressDetails(
+        recipient = fields.recipient,
+        street = fields.street,
+        exteriorNumber = fields.exteriorNumber,
+        interiorNumber = fields.interiorNumber,
+        neighborhood = fields.neighborhood,
+        municipality = fields.municipality,
+        state = fields.state,
+        postalCode = fields.postalCode,
+    )
 }
 
 @Composable

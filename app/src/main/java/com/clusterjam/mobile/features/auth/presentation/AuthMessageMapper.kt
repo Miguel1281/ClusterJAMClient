@@ -63,6 +63,11 @@ object AuthMessageMapper {
             AuthValidationError.INVALID_EMAIL -> R.string.auth_validation_email
             AuthValidationError.PASSWORD_REQUIRED -> R.string.auth_validation_password_required
             AuthValidationError.PASSWORD_TOO_SHORT -> R.string.auth_validation_password_short
+            AuthValidationError.PASSWORD_TOO_LONG -> R.string.auth_validation_password_long
+            AuthValidationError.PASSWORD_MISSING_CASE -> R.string.auth_validation_password_case
+            AuthValidationError.PASSWORD_MISSING_DIGIT -> R.string.auth_validation_password_digit
+            AuthValidationError.PASSWORD_MISSING_SPECIAL ->
+                R.string.auth_validation_password_special
             AuthValidationError.INVALID_CODE -> R.string.auth_validation_code
             AuthValidationError.RECOVERY_CODE_REQUIRED -> R.string.auth_validation_request_code
         }

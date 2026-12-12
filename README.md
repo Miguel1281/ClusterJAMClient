@@ -218,9 +218,28 @@ El [informe final](docs/profile/final-report.md) reúne el alcance y los límite
 Desde Perfil, **Mis direcciones** abre la lista real, incluso con onboarding PENDING.
 El alta y la edición comparten AuthForm/AuthField y un AddressViewModel con StateFlow y
 SavedStateHandle. El formulario incluye etiqueta, destinatario, calle, números exterior/
-interior, colonia, municipio, estado, código postal como texto, país ISO alpha-2 y selección
-predeterminada. El número interior es opcional; vaciarlo envía null explícito. La
+interior, colonia, municipio, estado, código postal y selección predeterminada. El país no
+se captura ni se muestra: el cliente envía `country: "MX"` para mantener el contrato de
+Profile y Orders. El número interior es opcional; vaciarlo envía null explícito. La
 serialización Gson se limita a ese DTO y no cambia la omisión de campos del PATCH de perfil.
+
+Los límites se aplican al escribir y pegar: etiqueta 30, destinatario 80, calle 100,
+exterior/interior 10, colonia/municipio 60 y estado 50 caracteres. Exterior e interior
+admiten letras, dígitos, espacios, guion y `/`, incluidos `12B` y `S/N`. El código postal
+requiere cinco dígitos ASCII y abre teclado numérico. Las tarjetas y resúmenes de
+direcciones de perfil, carrito, cotización y pedido identifican cada dato con su etiqueta.
+
+En perfil, el nombre admite hasta 80 caracteres, con letras, acentos, espacios,
+apóstrofos y guiones. El teléfono requiere 10 dígitos ASCII y usa teclado numérico;
+el correo de contacto y registro tiene un máximo de 128 caracteres. Los campos
+obligatorios rechazan valores en blanco y los nombres/direcciones normalizan espacios.
+Login y recuperación conservan el límite de correo de 254 caracteres para no bloquear
+cuentas existentes; en confirmación el correo pendiente se muestra solo para lectura. Las
+contraseñas nuevas, en registro y recuperación, requieren entre 8 y 64 caracteres con al
+menos una mayúscula, una minúscula, un número y un carácter especial; login conserva las
+credenciales existentes. Los requisitos se muestran mientras se escribe.
+La búsqueda del catálogo se limita a 60 caracteres y los filtros de precio a seis
+dígitos enteros y dos decimales, enviados como centavos enteros al servidor.
 
 Crear usa el ETag de colección; editar, seleccionar predeterminada y eliminar usan el
 ETag de ítem. Antes de eliminar se obtiene el ítem actual y se muestra la confirmación;

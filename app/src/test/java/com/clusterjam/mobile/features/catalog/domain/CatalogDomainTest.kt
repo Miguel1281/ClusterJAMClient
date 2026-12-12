@@ -6,10 +6,33 @@ import com.clusterjam.mobile.features.catalog.domain.model.CatalogFilter
 import com.clusterjam.mobile.features.catalog.domain.model.CatalogValidationError
 import com.clusterjam.mobile.features.catalog.domain.validation.CatalogFilterValidator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CatalogDomainTest {
+    @Test
+    fun filterInputsEnforceSearchAndPriceLimitsWithoutChangingCents() {
+        assertNull(CatalogFilterValidator.validateFilter(CatalogFilter(name = "A".repeat(60))))
+        assertEquals(
+            CatalogValidationError.NAME_TOO_LONG,
+            CatalogFilterValidator.validateFilter(CatalogFilter(name = "A".repeat(61))),
+        )
+        assertEquals(99_999_999L, CatalogFilterValidator.parsePesosToCents("999999.99"))
+        for (value in listOf("1000000", "1.234", "-1", "12a", "1,234.00")) {
+            assertNull(CatalogFilterValidator.parsePesosToCents(value))
+            assertFalse(CatalogFilterValidator.allowsPriceInput(value))
+        }
+        for (value in listOf("", "0", "0.", "0.0", "999999.99")) {
+            assertTrue(CatalogFilterValidator.allowsPriceInput(value))
+        }
+        assertEquals(
+            CatalogValidationError.INVALID_MAX_PRICE,
+            CatalogFilterValidator.validateFilter(CatalogFilter(maxPriceCents = 100_000_000L)),
+        )
+    }
+
     @Test
     fun mxnPriceFormatterConvertsCentsExactlyWithoutFloatingPointDrift() {
         assertEquals("$0.00 MXN", MxnPriceFormatter.format(0L))

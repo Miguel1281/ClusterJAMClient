@@ -50,7 +50,7 @@ data class AddressUiState(
             values[AddressField.MUNICIPALITY].orEmpty(),
             values[AddressField.STATE].orEmpty(),
             values[AddressField.POSTAL_CODE].orEmpty(),
-            values[AddressField.COUNTRY].orEmpty(),
+            DEFAULT_ADDRESS_COUNTRY,
             isDefault,
         )
 }
@@ -68,7 +68,6 @@ internal fun AddressFields.toFormValues(): Map<AddressField, String> =
                 municipality,
                 state,
                 postalCode,
-                country,
             ),
         )
         .toMap()

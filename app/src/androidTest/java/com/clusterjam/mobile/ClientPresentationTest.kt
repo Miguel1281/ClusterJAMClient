@@ -177,7 +177,6 @@ class ClientPresentationTest {
             }
             EmailConfirmationScreen(
                 state,
-                { state = state.copy(email = it) },
                 { state = state.copy(code = it) },
                 { requests++ },
                 { requests++ },

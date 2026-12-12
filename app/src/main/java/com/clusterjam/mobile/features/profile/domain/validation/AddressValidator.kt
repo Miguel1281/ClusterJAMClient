@@ -1,20 +1,21 @@
 package com.clusterjam.mobile.features.profile.domain.validation
 
+import com.clusterjam.mobile.core.validation.TextInputRules
 import com.clusterjam.mobile.features.profile.domain.model.AddressFields
+import com.clusterjam.mobile.features.profile.domain.model.DEFAULT_ADDRESS_COUNTRY
 import java.util.Locale
 import java.util.UUID
 
 enum class AddressField(val limit: Int) {
-    LABEL(40),
-    RECIPIENT(120),
-    STREET(160),
-    EXTERIOR_NUMBER(20),
-    INTERIOR_NUMBER(20),
-    NEIGHBORHOOD(120),
-    MUNICIPALITY(120),
-    STATE(120),
+    LABEL(30),
+    RECIPIENT(80),
+    STREET(100),
+    EXTERIOR_NUMBER(10),
+    INTERIOR_NUMBER(10),
+    NEIGHBORHOOD(60),
+    MUNICIPALITY(60),
+    STATE(50),
     POSTAL_CODE(5),
-    COUNTRY(2),
 }
 
 object AddressValidator {
@@ -27,16 +28,20 @@ object AddressValidator {
 
     fun normalize(value: AddressFields): AddressFields =
         value.copy(
-            label = value.label.trim(),
-            recipient = value.recipient.trim(),
-            street = value.street.trim(),
-            exteriorNumber = value.exteriorNumber.trim(),
-            interiorNumber = value.interiorNumber?.trim()?.takeIf(String::isNotEmpty),
-            neighborhood = value.neighborhood.trim(),
-            municipality = value.municipality.trim(),
-            state = value.state.trim(),
+            label = TextInputRules.normalizeText(value.label),
+            recipient = TextInputRules.normalizeText(value.recipient),
+            street = TextInputRules.normalizeText(value.street),
+            exteriorNumber = TextInputRules.normalizeText(value.exteriorNumber),
+            interiorNumber =
+                value.interiorNumber
+                    ?.let(TextInputRules::normalizeText)
+                    ?.takeIf(String::isNotEmpty),
+            neighborhood = TextInputRules.normalizeText(value.neighborhood),
+            municipality = TextInputRules.normalizeText(value.municipality),
+            state = TextInputRules.normalizeText(value.state),
             postalCode = value.postalCode.trim(),
-            country = value.country.trim().uppercase(Locale.ROOT),
+            country =
+                value.country.trim().uppercase(Locale.ROOT).ifEmpty { DEFAULT_ADDRESS_COUNTRY },
         )
 
     fun invalidField(value: AddressFields): AddressField? {
@@ -51,7 +56,6 @@ object AddressValidator {
                 value.municipality,
                 value.state,
                 value.postalCode,
-                value.country,
             )
         for ((index, field) in AddressField.values().withIndex()) {
             val text = values[index]
@@ -60,12 +64,31 @@ object AddressValidator {
                 text == null ||
                     text.isBlank() ||
                     text.codePointCount(0, text.length) > field.limit ||
-                    text.any(Char::isISOControl)
+                    text.any(Char::isISOControl) ||
+                    !validContent(field, text)
             )
                 return field
         }
-        if (value.country.uppercase(Locale.ROOT) !in Locale.getISOCountries())
-            return AddressField.COUNTRY
         return null
     }
+
+    fun allowsInput(field: AddressField, value: String): Boolean =
+        when (field) {
+            AddressField.RECIPIENT,
+            AddressField.STATE -> TextInputRules.allowsName(value)
+            AddressField.EXTERIOR_NUMBER,
+            AddressField.INTERIOR_NUMBER -> TextInputRules.allowsAddressNumber(value)
+            AddressField.POSTAL_CODE -> value.all { it in '0'..'9' }
+            else -> TextInputRules.allowsAddressText(value)
+        }
+
+    private fun validContent(field: AddressField, value: String): Boolean =
+        when (field) {
+            AddressField.RECIPIENT,
+            AddressField.STATE -> TextInputRules.isName(value)
+            AddressField.EXTERIOR_NUMBER,
+            AddressField.INTERIOR_NUMBER -> TextInputRules.isAddressNumber(value)
+            AddressField.POSTAL_CODE -> Regex("^[0-9]{5}$").matches(value)
+            else -> TextInputRules.isAddressText(value)
+        }
 }

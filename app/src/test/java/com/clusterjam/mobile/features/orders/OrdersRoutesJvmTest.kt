@@ -296,44 +296,6 @@ class OrdersRoutesJvmTest {
         }
         OrderPaymentStatus.values().forEach { assertTrue(orderPaymentStatusLabel(it) != 0) }
         ShipmentState.values().forEach { assertTrue(shipmentStateLabel(it) != 0) }
-
-        val histWithInt =
-            HistoricalShippingAddress(
-                addressId = "a1",
-                recipient = "Ana",
-                street = "Reforma",
-                exteriorNumber = "10",
-                interiorNumber = "4B",
-                neighborhood = "Centro",
-                municipality = "Cuauhtemoc",
-                state = "CDMX",
-                postalCode = "06000",
-                country = "MX",
-                revision = "1",
-            )
-        assertTrue(formatHistoricalAddress(histWithInt).contains("Int. 4B"))
-        assertFalse(
-            formatHistoricalAddress(histWithInt.copy(interiorNumber = " ")).contains("Int."),
-        )
-
-        val profileFields =
-            AddressFields(
-                label = "Casa",
-                recipient = "Ana",
-                street = "Reforma",
-                exteriorNumber = "10",
-                interiorNumber = "2A",
-                neighborhood = "Centro",
-                municipality = "Cuauhtemoc",
-                state = "CDMX",
-                postalCode = "06000",
-                country = "MX",
-                isDefault = true,
-            )
-        assertTrue(formatProfileAddress(profileFields).contains("Int. 2A"))
-        assertFalse(
-            formatProfileAddress(profileFields.copy(interiorNumber = null)).contains("Int."),
-        )
     }
 
     @Test

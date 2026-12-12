@@ -5,7 +5,9 @@ import com.clusterjam.mobile.features.catalog.domain.model.CatalogValidationErro
 import java.math.BigDecimal
 
 object CatalogFilterValidator {
-    const val MAX_NAME_LENGTH = 120
+    const val MAX_NAME_LENGTH = 60
+    const val MAX_PRICE_INPUT_LENGTH = 9
+    const val MAX_PRICE_CENTS = 99_999_999L
     const val MAX_SMALL_ID = 32767
     const val MIN_LIMIT = 1
     const val MAX_LIMIT = 100
@@ -13,7 +15,11 @@ object CatalogFilterValidator {
 
     private val UUID_REGEX =
         Regex("^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$")
-    private val PESOS_REGEX = Regex("^\\d+(?:\\.\\d{1,2})?$")
+    private val PESOS_REGEX = Regex("^[0-9]{1,6}(?:\\.[0-9]{1,2})?$")
+    private val PRICE_INPUT_REGEX = Regex("^[0-9]{0,6}(?:\\.[0-9]{0,2})?$")
+
+    fun allowsPriceInput(value: String): Boolean =
+        value.length <= MAX_PRICE_INPUT_LENGTH && PRICE_INPUT_REGEX.matches(value)
 
     fun isValidUuid(value: String): Boolean = UUID_REGEX.matches(value)
 
@@ -24,7 +30,7 @@ object CatalogFilterValidator {
         if (!PESOS_REGEX.matches(trimmed)) return null
         return try {
             val cents = BigDecimal(trimmed).movePointRight(2).longValueExact()
-            cents.takeIf { it >= 0L }
+            cents.takeIf { it in 0L..MAX_PRICE_CENTS }
         } catch (_: ArithmeticException) {
             null
         } catch (_: NumberFormatException) {
@@ -49,10 +55,10 @@ object CatalogFilterValidator {
         if (filter.colorId != null && !isValidSmallId(filter.colorId)) {
             return CatalogValidationError.INVALID_FILTER_ID
         }
-        if (filter.minPriceCents != null && filter.minPriceCents < 0L) {
+        if (filter.minPriceCents != null && filter.minPriceCents !in 0L..MAX_PRICE_CENTS) {
             return CatalogValidationError.INVALID_MIN_PRICE
         }
-        if (filter.maxPriceCents != null && filter.maxPriceCents < 0L) {
+        if (filter.maxPriceCents != null && filter.maxPriceCents !in 0L..MAX_PRICE_CENTS) {
             return CatalogValidationError.INVALID_MAX_PRICE
         }
         if (

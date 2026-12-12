@@ -395,7 +395,6 @@ fun AppNavHost(
                     BackHandler { leaveRegistration() }
                     EmailConfirmationScreen(
                         state = registrationState,
-                        onEmailChange = registrationViewModel::changeEmail,
                         onCodeChange = registrationViewModel::changeCode,
                         onConfirm = registrationViewModel::confirmEmail,
                         onResend = registrationViewModel::resendCode,

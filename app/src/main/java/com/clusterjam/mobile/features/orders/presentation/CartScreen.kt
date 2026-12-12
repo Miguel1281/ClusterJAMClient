@@ -612,16 +612,7 @@ private fun AddressChoiceRow(
                         }
                     }
                 }
-                Text(
-                    address.fields.recipient,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    formatProfileAddress(address.fields),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                ProfileAddressDetails(address.fields)
             }
         }
     }
@@ -697,15 +688,7 @@ private fun QuoteSection(
                     quote.delivery.address?.let { address ->
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                address.recipient,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                            Text(
-                                formatHistoricalAddress(address),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            HistoricalAddressDetails(address)
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

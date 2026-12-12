@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.*
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
+import com.clusterjam.mobile.core.validation.TextInputRules
+import com.clusterjam.mobile.features.auth.domain.validation.AuthValidator
 import com.clusterjam.mobile.features.auth.presentation.AuthMessage
 import kotlinx.coroutines.delay
 
@@ -130,8 +132,12 @@ fun AuthField(
     keyboardType: KeyboardType = KeyboardType.Text,
     password: Boolean = false,
     onDone: (() -> Unit)? = null,
+    maxLength: Int? = null,
+    digitsOnly: Boolean = false,
+    acceptsInput: (String) -> Boolean = { true },
 ) {
     var visible by remember { mutableStateOf(false) }
+    var limitReached by remember(value) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val bringIntoView = remember { BringIntoViewRequester() }
@@ -144,7 +150,12 @@ fun AuthField(
     LaunchedEffect(error) { if (error != null) bringIntoView.bringIntoView() }
     OutlinedTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = { incoming ->
+            val candidate = if (digitsOnly) TextInputRules.digits(incoming) else incoming
+            limitReached =
+                maxLength != null && !TextInputRules.withinLimit(value, candidate, maxLength)
+            if (!limitReached && acceptsInput(candidate)) onValueChange(candidate)
+        },
         label = { Text(label) },
         leadingIcon =
             fieldIcon?.let { icon ->
@@ -162,10 +173,28 @@ fun AuthField(
             } else null,
         enabled = enabled,
         singleLine = true,
-        isError = error != null,
+        isError = error != null || limitReached,
         supportingText =
-            if (error != null || hint != null) {
-                { Text(error ?: hint.orEmpty()) }
+            if (error != null || hint != null || maxLength != null) {
+                {
+                    Column {
+                        when {
+                            limitReached ->
+                                Text(stringResource(R.string.input_max_length, maxLength ?: 0))
+                            error != null -> Text(error)
+                            hint != null -> Text(hint)
+                        }
+                        maxLength?.let {
+                            Text(
+                                stringResource(
+                                    R.string.input_character_count,
+                                    TextInputRules.length(value),
+                                    it,
+                                ),
+                            )
+                        }
+                    }
+                }
             } else null,
         visualTransformation =
             if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
@@ -209,6 +238,34 @@ fun AuthField(
     )
 }
 
+@Composable
+fun PasswordRequirements(password: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.ExtraSmall)) {
+        val requirements =
+            listOf(
+                R.string.auth_password_length_rule to
+                    (TextInputRules.length(password) in
+                        AuthValidator.MIN_PASSWORD_LENGTH..AuthValidator.MAX_PASSWORD_LENGTH),
+                R.string.auth_password_uppercase_rule to password.any(Char::isUpperCase),
+                R.string.auth_password_lowercase_rule to password.any(Char::isLowerCase),
+                R.string.auth_password_digit_rule to AuthValidator.hasDigit(password),
+                R.string.auth_password_special_rule to AuthValidator.hasSpecialCharacter(password),
+            )
+        for ((label, met) in requirements) {
+            Text(
+                stringResource(
+                    if (met) R.string.input_requirement_met else R.string.input_requirement_pending,
+                    stringResource(label),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (met) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 enum class AuthFieldKind {
     Email,
     Password,
@@ -223,7 +280,11 @@ fun AuthMessage.fieldKind(): AuthFieldKind? =
         R.string.auth_validation_email -> AuthFieldKind.Email
         R.string.auth_error_weak_password,
         R.string.auth_validation_password_required,
-        R.string.auth_validation_password_short -> AuthFieldKind.Password
+        R.string.auth_validation_password_short,
+        R.string.auth_validation_password_long,
+        R.string.auth_validation_password_case,
+        R.string.auth_validation_password_digit,
+        R.string.auth_validation_password_special -> AuthFieldKind.Password
         R.string.auth_error_confirmation_code,
         R.string.auth_error_recovery_code,
         R.string.auth_validation_code -> AuthFieldKind.Code

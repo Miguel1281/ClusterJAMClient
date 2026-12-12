@@ -12,6 +12,7 @@ import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
+import com.clusterjam.mobile.features.auth.domain.validation.AuthValidator
 import com.clusterjam.mobile.features.auth.presentation.AuthMessage
 import com.clusterjam.mobile.features.auth.presentation.AuthMessageMapper
 import com.clusterjam.mobile.features.auth.presentation.components.*
@@ -67,6 +68,7 @@ fun LoginScreen(
             stringResource(R.string.auth_email_label),
             enabled = !state.isLoading,
             keyboardType = KeyboardType.Email,
+            maxLength = AuthValidator.MAX_EXISTING_EMAIL_LENGTH,
             error =
                 fieldMessage(state.error, AuthFieldKind.Email)
                     ?: state.emailError?.let { stringResource(AuthMessageMapper.validation(it)) },
