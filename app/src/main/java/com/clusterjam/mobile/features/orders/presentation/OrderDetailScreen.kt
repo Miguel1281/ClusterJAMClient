@@ -28,6 +28,7 @@ import coil.ImageLoader
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
+import com.clusterjam.mobile.core.ui.components.LabeledDetail
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
 import com.clusterjam.mobile.core.ui.components.StatusMessage
 import com.clusterjam.mobile.core.ui.theme.JamColors
@@ -608,12 +609,7 @@ private fun OrderDeliveryCard(order: OrderSnapshot) {
                 }
                 order.delivery.address?.let { address ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(address.recipient, style = MaterialTheme.typography.labelLarge)
-                        Text(
-                            formatHistoricalAddress(address),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        HistoricalAddressDetails(address)
                     }
                 }
                 order.shipment?.let { shipment ->
@@ -701,12 +697,11 @@ private fun OrderContactAndSummaryCard(order: OrderSnapshot) {
                     stringResource(R.string.order_detail_contact_section),
                     style = MaterialTheme.typography.labelLarge,
                 )
-                Text(order.contact.name, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "${order.contact.email} · ${order.contact.phone}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                LabeledDetail(stringResource(R.string.profile_full_name), order.contact.name)
+                LabeledDetail(stringResource(R.string.profile_contact_email), order.contact.email)
+                order.contact.phone?.let {
+                    LabeledDetail(stringResource(R.string.profile_phone), it)
+                }
             }
         }
     }

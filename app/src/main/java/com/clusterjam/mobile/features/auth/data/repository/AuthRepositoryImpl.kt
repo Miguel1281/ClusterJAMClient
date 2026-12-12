@@ -90,7 +90,7 @@ class AuthRepositoryImpl(
         credentials: AuthCredentials,
     ): Result<RegistrationResult> = capture {
         val request = credentials.copy(email = credentials.email.trim())
-        validateEmail(request.email)
+        validateEmail(request.email, AuthValidator.MAX_EMAIL_LENGTH)
         AuthValidator.passwordError(request.password)?.let { invalid(it) }
         apiService
             .register(RegistrationRequestDto(request.email, request.password))
@@ -705,8 +705,11 @@ class AuthRepositoryImpl(
             failure
         }
 
-    private fun validateEmail(email: String) {
-        AuthValidator.emailError(email)?.let { invalid(it) }
+    private fun validateEmail(
+        email: String,
+        maximum: Int = AuthValidator.MAX_EXISTING_EMAIL_LENGTH,
+    ) {
+        AuthValidator.emailError(email, maximum)?.let { invalid(it) }
     }
 
     private fun invalid(error: AuthValidationError): Nothing =

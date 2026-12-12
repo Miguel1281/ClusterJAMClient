@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.*
@@ -21,6 +22,7 @@ import com.clusterjam.mobile.core.ui.theme.JamSpacing
 import com.clusterjam.mobile.features.auth.presentation.components.*
 import com.clusterjam.mobile.features.profile.domain.model.CustomerAddress
 import com.clusterjam.mobile.features.profile.domain.validation.AddressField
+import com.clusterjam.mobile.features.profile.domain.validation.AddressValidator
 
 @Composable
 fun AddressListScreen(
@@ -164,10 +166,15 @@ private fun AddressCard(
 @Composable
 private fun AddressSummary(address: CustomerAddress) {
     val f = address.fields
-    Text(f.recipient)
-    Text(listOfNotNull(f.street, f.exteriorNumber, f.interiorNumber).joinToString(" · "))
-    Text(
-        listOf(f.neighborhood, f.municipality, f.state, f.postalCode, f.country).joinToString(", "),
+    AddressDetails(
+        recipient = f.recipient,
+        street = f.street,
+        exteriorNumber = f.exteriorNumber,
+        interiorNumber = f.interiorNumber,
+        neighborhood = f.neighborhood,
+        municipality = f.municipality,
+        state = f.state,
+        postalCode = f.postalCode,
     )
 }
 
@@ -247,22 +254,39 @@ fun AddressFormScreen(
             { onChange(field, it) },
             stringResource(field.labelResource()),
             enabled = !state.isBusy,
+            maxLength = field.limit,
+            digitsOnly = field == AddressField.POSTAL_CODE,
+            keyboardType =
+                if (field == AddressField.POSTAL_CODE) KeyboardType.Number else KeyboardType.Text,
+            acceptsInput = { AddressValidator.allowsInput(field, it) },
             hint =
-                if (field == AddressField.COUNTRY) stringResource(R.string.address_country_hint)
-                else if (field == AddressField.INTERIOR_NUMBER)
-                    stringResource(R.string.address_interior_hint)
-                else null,
+                when (field) {
+                    AddressField.RECIPIENT -> stringResource(R.string.profile_validation_name)
+                    AddressField.STATE -> stringResource(R.string.input_letters_hint)
+                    AddressField.EXTERIOR_NUMBER -> stringResource(R.string.address_number_hint)
+                    AddressField.INTERIOR_NUMBER -> stringResource(R.string.address_interior_hint)
+                    AddressField.POSTAL_CODE -> stringResource(R.string.address_postal_hint)
+                    else -> null
+                },
             error =
                 if (state.invalidField == field)
-                    pluralStringResource(
-                        R.plurals.address_field_invalid,
-                        field.limit,
-                        stringResource(field.labelResource()),
-                        field.limit,
-                    )
+                    when (field) {
+                        AddressField.RECIPIENT -> stringResource(R.string.profile_validation_name)
+                        AddressField.STATE -> stringResource(R.string.input_letters_hint)
+                        AddressField.POSTAL_CODE -> stringResource(R.string.address_postal_hint)
+                        AddressField.EXTERIOR_NUMBER,
+                        AddressField.INTERIOR_NUMBER -> stringResource(R.string.address_number_hint)
+                        else ->
+                            pluralStringResource(
+                                R.plurals.address_field_invalid,
+                                field.limit,
+                                stringResource(field.labelResource()),
+                                field.limit,
+                            )
+                    }
                 else null,
             onDone =
-                if (field == AddressField.COUNTRY)
+                if (field == AddressField.POSTAL_CODE)
                     ({ if (state.canSave && remaining == 0L) onSave() })
                 else null,
         )
@@ -319,5 +343,4 @@ private fun AddressField.labelResource(): Int =
         AddressField.MUNICIPALITY -> R.string.address_municipality
         AddressField.STATE -> R.string.address_state
         AddressField.POSTAL_CODE -> R.string.address_postal
-        AddressField.COUNTRY -> R.string.address_country
     }

@@ -629,7 +629,32 @@ class OrdersScreensJvmTest {
         assertTrue(formatOrderDate(now).isNotBlank())
         assertEquals("03:05", formatCountdown(185_000L))
         assertEquals("00:00", formatCountdown(-5_000L))
-        assertTrue(formatHistoricalAddress(sampleHistoricalAddress()).contains("Int. 2A"))
-        assertTrue(formatProfileAddress(sampleAddress().fields).contains("06000"))
+    }
+
+    @Test
+    fun profileAndHistoricalSummariesShowLabelsAndOmitCountryAndEmptyInterior() {
+        var historical by mutableStateOf(false)
+        var interior by mutableStateOf<String?>("2A")
+        compose.setContent {
+            ClusterJAMClientTheme {
+                if (historical)
+                    HistoricalAddressDetails(
+                        sampleHistoricalAddress().copy(interiorNumber = interior),
+                    )
+                else ProfileAddressDetails(sampleAddress().fields.copy(interiorNumber = interior))
+            }
+        }
+        compose.onNodeWithText("Nombre del destinatario: Ana Lopez").assertExists()
+        compose.onNodeWithText("Número interior: 2A").assertExists()
+        compose.onNodeWithText("Código postal: 06000").assertExists()
+        compose.onNodeWithText("MX").assertDoesNotExist()
+        compose.runOnIdle {
+            historical = true
+            interior = null
+        }
+        compose.onNodeWithText("Nombre del destinatario: Ana Lopez").assertExists()
+        compose.onNodeWithText("Número interior", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Código postal: 06000").assertExists()
+        compose.onNodeWithText("MX").assertDoesNotExist()
     }
 }

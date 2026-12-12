@@ -26,14 +26,16 @@ fun RegisterScreen(
     // Secrets intentionally remain in memory only, as in the original form.
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
-    val emailError = if (email.isBlank()) null else AuthValidator.emailError(email.trim())
+    val emailError =
+        if (email.isBlank()) null
+        else AuthValidator.emailError(email.trim(), AuthValidator.MAX_EMAIL_LENGTH)
     val passwordError = if (password.isEmpty()) null else AuthValidator.passwordError(password)
     val mismatch = confirmation.isNotEmpty() && confirmation != password
     val remaining = rememberRetrySeconds(retryAtMillis)
     val canSubmit =
         !isLoading &&
             remaining == 0L &&
-            AuthValidator.emailError(email.trim()) == null &&
+            AuthValidator.emailError(email.trim(), AuthValidator.MAX_EMAIL_LENGTH) == null &&
             AuthValidator.passwordError(password) == null &&
             password == confirmation
     val submit = { if (canSubmit) onRegisterClick(email.trim(), password) }
@@ -72,6 +74,7 @@ fun RegisterScreen(
             stringResource(R.string.auth_email_label),
             enabled = !isLoading,
             keyboardType = KeyboardType.Email,
+            maxLength = AuthValidator.MAX_EMAIL_LENGTH,
             error =
                 fieldMessage(error, AuthFieldKind.Email)
                     ?: emailError?.let { stringResource(AuthMessageMapper.validation(it)) },
@@ -82,17 +85,20 @@ fun RegisterScreen(
             stringResource(R.string.auth_password_label),
             enabled = !isLoading,
             password = true,
+            maxLength = AuthValidator.MAX_PASSWORD_LENGTH,
             hint = stringResource(R.string.auth_password_hint),
             error =
                 fieldMessage(error, AuthFieldKind.Password)
                     ?: passwordError?.let { stringResource(AuthMessageMapper.validation(it)) },
         )
+        PasswordRequirements(password)
         AuthField(
             confirmation,
             { confirmation = it },
             stringResource(R.string.auth_confirm_password_label),
             enabled = !isLoading,
             password = true,
+            maxLength = AuthValidator.MAX_PASSWORD_LENGTH,
             error = if (mismatch) stringResource(R.string.auth_password_mismatch) else null,
             onDone = submit,
         )
@@ -110,7 +116,15 @@ fun RegisterScreen(
 )
 @Composable
 fun RegisterScreenPreview() {
-    ClusterJAMClientTheme { RegisterScreen({}, { _, _ -> }) }
+    var email by remember { mutableStateOf("") }
+    ClusterJAMClientTheme {
+        RegisterScreen(
+            onNavigateToLogin = {},
+            onRegisterClick = { _, _ -> },
+            email = email,
+            onEmailChange = { email = it },
+        )
+    }
 }
 
 @Preview(name = "Enviando", showBackground = true, widthDp = 390, heightDp = 844)

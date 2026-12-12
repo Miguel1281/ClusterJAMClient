@@ -9,6 +9,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
+import com.clusterjam.mobile.core.validation.TextInputRules
+import com.clusterjam.mobile.features.auth.domain.validation.AuthValidator
 import com.clusterjam.mobile.features.auth.presentation.AuthMessage
 import com.clusterjam.mobile.features.auth.presentation.components.AuthFeedback
 import com.clusterjam.mobile.features.auth.presentation.components.AuthField
@@ -16,6 +18,7 @@ import com.clusterjam.mobile.features.auth.presentation.components.AuthForm
 import com.clusterjam.mobile.features.auth.presentation.components.rememberRetrySeconds
 import com.clusterjam.mobile.features.profile.domain.model.OnboardingStatus
 import com.clusterjam.mobile.features.profile.domain.validation.ProfileValidationError
+import com.clusterjam.mobile.features.profile.domain.validation.ProfileValidator
 
 @Composable
 fun ProfileFormScreen(
@@ -109,6 +112,8 @@ fun ProfileFormScreen(
             onNameChange,
             stringResource(R.string.profile_full_name),
             enabled = enabled,
+            maxLength = ProfileValidator.MAX_NAME_LENGTH,
+            acceptsInput = TextInputRules::allowsName,
             error =
                 if (state.validationError == ProfileValidationError.INVALID_NAME)
                     stringResource(R.string.profile_validation_name)
@@ -119,7 +124,9 @@ fun ProfileFormScreen(
             onPhoneChange,
             stringResource(R.string.profile_phone),
             enabled = enabled,
-            keyboardType = KeyboardType.Phone,
+            keyboardType = KeyboardType.Number,
+            digitsOnly = true,
+            maxLength = ProfileValidator.MAX_PHONE_LENGTH,
             error =
                 if (state.validationError == ProfileValidationError.INVALID_PHONE)
                     stringResource(R.string.profile_validation_phone)
@@ -131,6 +138,7 @@ fun ProfileFormScreen(
             stringResource(R.string.profile_contact_email),
             enabled = enabled,
             keyboardType = KeyboardType.Email,
+            maxLength = AuthValidator.MAX_EMAIL_LENGTH,
             hint = stringResource(R.string.profile_contact_hint),
             error =
                 if (state.validationError == ProfileValidationError.INVALID_CONTACT_EMAIL)

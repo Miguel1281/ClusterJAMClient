@@ -1,5 +1,7 @@
 package com.clusterjam.mobile.features.profile.domain.model
 
+const val DEFAULT_ADDRESS_COUNTRY = "MX"
+
 data class AddressFields(
     val label: String,
     val recipient: String,
@@ -10,7 +12,7 @@ data class AddressFields(
     val municipality: String,
     val state: String,
     val postalCode: String,
-    val country: String,
+    val country: String = DEFAULT_ADDRESS_COUNTRY,
     val isDefault: Boolean,
 )
 
