@@ -1,11 +1,19 @@
 package com.clusterjam.mobile.features.personalization.data
 
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import okhttp3.MultipartBody
 import retrofit2.Call
 import retrofit2.http.*
 
 interface PersonalizationApi {
+    @GET("api/v1/template-options")
+    fun templateOptions(
+        @Header("Authorization") auth: String,
+        @Query("productId") product: String,
+        @Query("sizeId") size: Int,
+    ): Call<JsonArray>
+
     @GET("api/v1/template-versions")
     fun templates(
         @Header("Authorization") auth: String,

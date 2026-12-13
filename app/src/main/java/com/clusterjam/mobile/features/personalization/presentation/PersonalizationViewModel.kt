@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.clusterjam.mobile.features.auth.domain.model.SessionState
 import com.clusterjam.mobile.features.auth.domain.repository.AuthRepository
 import com.clusterjam.mobile.features.personalization.domain.*
+import java.math.BigDecimal
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -36,6 +37,7 @@ class PersonalizationViewModel(
         var selections: List<DesignSelection> = emptyList(),
         var zoneId: String? = null,
         var side: DesignSide = DesignSide.FRONT,
+        var step: EditorStep = EditorStep.EDIT,
         var dirty: Boolean = false,
         var uncertain: Boolean = false,
         var openedFromLibrary: Boolean = false,
@@ -60,6 +62,7 @@ class PersonalizationViewModel(
     private var previewJob: Job? = null
     private var pendingPhoto: PendingPhoto? = null
     private var writesDraft = false
+    private val geometries = mutableMapOf<String, ImageGeometry>()
 
     init {
         viewModelScope.launch {
@@ -78,6 +81,7 @@ class PersonalizationViewModel(
                         _uiState.value =
                             PersonalizationUiState(
                                 editor = editor != null,
+                                step = editor?.step ?: EditorStep.EDIT,
                                 openedFromLibrary = editor?.openedFromLibrary == true,
                                 loading = active,
                             )
@@ -117,12 +121,18 @@ class PersonalizationViewModel(
                 productId = productId,
                 variantId = variantId,
                 sizeId = sizeId,
+                step = EditorStep.CHOOSE_TEMPLATE,
                 openedFromLibrary = false,
             )
         pendingPhoto = null
         persist()
         _uiState.value =
-            PersonalizationUiState(editor = true, openedFromLibrary = false, loading = true)
+            PersonalizationUiState(
+                editor = true,
+                step = EditorStep.CHOOSE_TEMPLATE,
+                openedFromLibrary = false,
+                loading = true,
+            )
         if (visible) reload()
     }
 
@@ -131,11 +141,16 @@ class PersonalizationViewModel(
         resetOperations()
         active = true
         owner = currentOwner()
-        editor = Editor(designId = id, openedFromLibrary = true)
+        editor = Editor(designId = id, step = EditorStep.EDIT, openedFromLibrary = true)
         pendingPhoto = null
         persist()
         _uiState.value =
-            PersonalizationUiState(editor = true, openedFromLibrary = true, loading = true)
+            PersonalizationUiState(
+                editor = true,
+                step = EditorStep.EDIT,
+                openedFromLibrary = true,
+                loading = true,
+            )
         if (visible) reload()
     }
 
@@ -155,6 +170,7 @@ class PersonalizationViewModel(
         pendingPhoto = null
         active = false
         owner = null
+        geometries.clear()
         savedState
             .keys()
             .filter { it.startsWith("personalization.") }
@@ -176,7 +192,14 @@ class PersonalizationViewModel(
         previewJob?.cancel()
         val epoch = ++generation
         _uiState.update {
-            it.copy(loading = true, error = null, notice = null, busy = false, uploading = false)
+            it.copy(
+                loading = true,
+                error = null,
+                notice = null,
+                busy = false,
+                uploading = false,
+                pendingTemplateSwitchId = null,
+            )
         }
         readJob = viewModelScope.launch {
             try {
@@ -219,53 +242,115 @@ class PersonalizationViewModel(
                                 ) ||
                                 fetched.status == DesignStatus.CONGELADO
                 }
-                val headers =
-                    if (context.designId == null)
-                        repository
-                            .templates(requireNotNull(context.productId), context.sizeId)
-                            .getOrThrow()
-                    else DesignPage(emptyList())
-                if (!current(epoch, context)) return@launch
-                val selectedTemplate = context.templateId ?: headers.items.firstOrNull()?.id
-                if (selectedTemplate == null) {
-                    _uiState.value =
-                        PersonalizationUiState(
-                            editor = true,
-                            openedFromLibrary = context.openedFromLibrary,
-                            saved = document,
-                            templates = headers.items,
-                            templatesCursor = headers.nextCursor,
-                            error = PersonalizationFailureReason.NOT_FOUND,
+
+                var options: List<DesignTemplate> = emptyList()
+                var template: DesignTemplate? = null
+                var templateFailure: Throwable? = null
+
+                if (context.designId == null) {
+                    val productId = requireNotNull(context.productId)
+                    val optionsResult = repository.templateOptions(productId, context.sizeId)
+                    if (!current(epoch, context)) return@launch
+                    val fetchedOptions = optionsResult.getOrNull()
+                    if (fetchedOptions == null) {
+                        templateFailure = optionsResult.exceptionOrNull()
+                    } else if (fetchedOptions.isEmpty()) {
+                        _uiState.value =
+                            PersonalizationUiState(
+                                editor = true,
+                                step = EditorStep.EDIT,
+                                openedFromLibrary = context.openedFromLibrary,
+                                saved = document,
+                                error = PersonalizationFailureReason.NOT_FOUND,
+                            )
+                        return@launch
+                    } else {
+                        if (
+                            fetchedOptions.any {
+                                it.productId != productId || it.sizeId != context.sizeId
+                            }
                         )
-                    return@launch
+                            throw PersonalizationFailure(
+                                PersonalizationFailureReason.INVALID_RESPONSE,
+                            )
+                        options = fetchedOptions
+                        val chosenId =
+                            context.templateId?.takeIf { id -> options.any { it.id == id } }
+                                ?: options.first().id
+                        context.templateId = chosenId
+                        template = options.first { it.id == chosenId }
+                        if (options.size <= 1 && context.step == EditorStep.CHOOSE_TEMPLATE) {
+                            context.step = EditorStep.EDIT
+                        }
+                    }
+                } else {
+                    val selectedTemplate = context.templateId
+                    if (selectedTemplate == null) {
+                        _uiState.value =
+                            PersonalizationUiState(
+                                editor = true,
+                                step = EditorStep.EDIT,
+                                openedFromLibrary = context.openedFromLibrary,
+                                saved = document,
+                                error = PersonalizationFailureReason.NOT_FOUND,
+                            )
+                        return@launch
+                    }
+                    val templateResult = repository.template(selectedTemplate)
+                    if (!current(epoch, context)) return@launch
+                    template = templateResult.getOrNull()
+                    templateFailure = templateResult.exceptionOrNull()
+                    if (template != null) {
+                        if (context.productId != null && context.productId != template.productId)
+                            throw PersonalizationFailure(
+                                PersonalizationFailureReason.INVALID_RESPONSE,
+                            )
+                        if (context.sizeId != 0 && context.sizeId != template.sizeId)
+                            throw PersonalizationFailure(
+                                PersonalizationFailureReason.INVALID_RESPONSE,
+                            )
+                        context.productId = template.productId
+                        context.sizeId = template.sizeId
+                        if (document?.status != DesignStatus.CONGELADO) {
+                            val opts =
+                                repository
+                                    .templateOptions(template.productId, template.sizeId)
+                                    .getOrNull()
+                            if (!current(epoch, context)) return@launch
+                            if (opts != null && opts.isNotEmpty()) options = opts
+                        }
+                    }
+                    if (context.step == EditorStep.CHOOSE_TEMPLATE) context.step = EditorStep.EDIT
                 }
-                context.templateId = selectedTemplate
-                val templateResult = repository.template(selectedTemplate)
+
                 val printsResult = repository.prints()
                 val prints = printsResult.getOrNull()
                 if (!current(epoch, context)) return@launch
-                val template = templateResult.getOrNull()
+                prints?.items?.forEach { artwork ->
+                    artwork.geometry()?.let { geometries.putIfAbsent(artwork.versionId, it) }
+                }
+
                 if (template != null) {
-                    if (context.productId != null && context.productId != template.productId)
-                        throw PersonalizationFailure(PersonalizationFailureReason.INVALID_RESPONSE)
-                    if (context.sizeId != 0 && context.sizeId != template.sizeId)
-                        throw PersonalizationFailure(PersonalizationFailureReason.INVALID_RESPONSE)
                     context.productId = template.productId
                     context.sizeId = template.sizeId
                     if (context.zoneId == null || template.zones.none { it.id == context.zoneId })
                         context.zoneId = template.zones.firstOrNull()?.id
                     template.zones.find { it.id == context.zoneId }?.let { context.side = it.side }
                 }
+
                 persist()
+                val headers = options.map(DesignTemplate::header)
                 _uiState.value =
                     PersonalizationUiState(
                         editor = true,
+                        step = context.step,
                         openedFromLibrary = context.openedFromLibrary,
+                        templateOptions = options,
                         template = template,
-                        templates = headers.items,
-                        templatesCursor = headers.nextCursor,
+                        templates = headers,
                         saved = document,
                         selections = context.selections,
+                        imageGeometries = geometries.toMap(),
                         selectedZoneId = context.zoneId,
                         side = context.side,
                         dirty = context.dirty,
@@ -274,7 +359,7 @@ class PersonalizationViewModel(
                         prints = prints?.items.orEmpty(),
                         printsCursor = prints?.nextCursor,
                         error =
-                            if (template == null) failure(templateResult.exceptionOrNull())
+                            if (template == null) failure(templateFailure)
                             else printsResult.exceptionOrNull()?.let(::failure),
                         notice = if (context.uncertain) PersonalizationNotice.UNCERTAIN else null,
                     )
@@ -291,17 +376,101 @@ class PersonalizationViewModel(
 
     fun selectTemplate(id: String) {
         val context = editor ?: return
-        if (
-            !_uiState.value.editable ||
-                context.designId != null ||
-                context.selections.isNotEmpty() ||
-                _uiState.value.templates.none { it.id == id }
-        )
+        val state = _uiState.value
+        if (!state.editable) return
+        val target = state.templateOptions.find { it.id == id } ?: return
+        if (target.id == state.template?.id) return
+        if (context.selections.isNotEmpty() && state.step != EditorStep.CHOOSE_TEMPLATE) {
+            _uiState.update { it.copy(pendingTemplateSwitchId = id) }
             return
-        context.templateId = id
-        context.zoneId = null
+        }
+        applyTemplateSwitch(context, target, clearSelections = false)
+    }
+
+    fun confirmTemplateSwitch() {
+        val context = editor ?: return
+        val state = _uiState.value
+        val targetId = state.pendingTemplateSwitchId ?: return
+        val target = state.templateOptions.find { it.id == targetId } ?: return
+        if (!state.editable) return
+        applyTemplateSwitch(context, target, clearSelections = true)
+    }
+
+    fun cancelTemplateSwitch() {
+        _uiState.update { it.copy(pendingTemplateSwitchId = null) }
+    }
+
+    private fun applyTemplateSwitch(
+        context: Editor,
+        target: DesignTemplate,
+        clearSelections: Boolean,
+    ) {
+        previewJob?.cancel()
+        context.templateId = target.id
+        if (clearSelections) {
+            context.selections = emptyList()
+            context.dirty = context.designId != null
+        }
+        val nextZone =
+            target.zones.firstOrNull { it.side == context.side } ?: target.zones.firstOrNull()
+        context.zoneId = nextZone?.id
+        context.side = nextZone?.side ?: DesignSide.FRONT
         persist()
-        reload()
+        _uiState.update {
+            it.copy(
+                template = target,
+                pendingTemplateSwitchId = null,
+                selections = context.selections,
+                selectedZoneId = context.zoneId,
+                side = context.side,
+                dirty = context.dirty,
+                previews = null,
+                previewChecking = false,
+                analysis = null,
+                error = null,
+                notice = null,
+            )
+        }
+    }
+
+    fun enterEditor() {
+        val context = editor ?: return
+        if (_uiState.value.template == null || _uiState.value.loading) return
+        context.step = EditorStep.EDIT
+        persist()
+        _uiState.update { it.copy(step = EditorStep.EDIT, error = null, notice = null) }
+    }
+
+    fun openReview() {
+        val context = editor ?: return
+        if (!_uiState.value.canReview) return
+        context.step = EditorStep.REVIEW
+        persist()
+        _uiState.update { it.copy(step = EditorStep.REVIEW, error = null, notice = null) }
+    }
+
+    fun backFromReview() {
+        val context = editor ?: return
+        context.step = EditorStep.EDIT
+        persist()
+        _uiState.update { it.copy(step = EditorStep.EDIT) }
+    }
+
+    fun backToTemplateChooser(): Boolean {
+        val context = editor ?: return false
+        val state = _uiState.value
+        if (
+            state.step == EditorStep.EDIT &&
+                state.templateOptions.size > 1 &&
+                context.designId == null &&
+                !context.openedFromLibrary
+        ) {
+            context.step = EditorStep.CHOOSE_TEMPLATE
+            persist()
+            _uiState.update { it.copy(step = EditorStep.CHOOSE_TEMPLATE, error = null) }
+            return true
+        }
+        return false
     }
 
     fun selectSide(side: DesignSide) {
@@ -323,19 +492,131 @@ class PersonalizationViewModel(
         persist()
     }
 
+    fun reportImageGeometry(sourceId: String, widthPx: Int, heightPx: Int) {
+        if (widthPx <= 0 || heightPx <= 0 || sourceId.isBlank()) return
+        val incoming = ImageGeometry(widthPx, heightPx)
+        if (geometries[sourceId] == incoming) return
+        geometries[sourceId] = incoming
+        _uiState.update { it.copy(imageGeometries = geometries.toMap()) }
+    }
+
     fun choosePrint(print: PrintArtwork) {
         val zone = _uiState.value.selectedZone ?: return
         val size =
             _uiState.value.selectedApplication?.zoneSizeId?.takeIf { id ->
                 zone.sizes.any { it.id == id }
-            } ?: zone.sizes.firstOrNull()?.id ?: return
-        changeSelection(DesignSelection(zone.id, size, printVersionId = print.versionId))
+            } ?: zone.defaultSize?.id ?: return
+        val sizeObj = zone.sizes.find { it.id == size } ?: zone.defaultSize
+        val geometry = print.geometry() ?: geometries[print.versionId]
+        geometry?.let { geometries[print.versionId] = it }
+        val initialTransform = geometry?.let {
+            ImageTransformGeometry.initialTransform(
+                zone = zone,
+                size = sizeObj,
+                geometry = it,
+                scalePreset = TransformSizePreset.MEDIUM,
+            )
+        }
+        changeSelection(
+            DesignSelection(
+                zoneId = zone.id,
+                zoneSizeId = size,
+                printVersionId = print.versionId,
+                transform = initialTransform,
+            ),
+        )
     }
 
     fun chooseSize(id: String) {
         val application = _uiState.value.selectedApplication ?: return
         if (_uiState.value.selectedZone?.sizes?.none { it.id == id } != false) return
         changeSelection(application.copy(zoneSizeId = id))
+    }
+
+    fun applySizePreset(preset: TransformSizePreset) {
+        val state = _uiState.value
+        val zone = state.selectedZone ?: return
+        val app = state.selectedApplication ?: return
+        if (!state.editable) return
+        val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
+        val next =
+            ImageTransformGeometry.applyPreset(
+                current = state.selectedTransform,
+                preset = preset,
+                zone = zone,
+                size = sizeObj,
+                geometry = state.selectedGeometry,
+            )
+        changeSelection(app.copy(transform = next))
+    }
+
+    fun scaleSelectedBy(factor: Double) {
+        val state = _uiState.value
+        val zone = state.selectedZone ?: return
+        val app = state.selectedApplication ?: return
+        val current = state.selectedTransform ?: return
+        if (!state.editable) return
+        val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
+        val next =
+            ImageTransformGeometry.scaleBy(
+                current = current,
+                factor = factor,
+                zone = zone,
+                size = sizeObj,
+                geometry = state.selectedGeometry,
+            )
+        if (next != app.transform) changeSelection(app.copy(transform = next))
+    }
+
+    fun moveSelectedBy(dxMm: Double, dyMm: Double) {
+        val state = _uiState.value
+        val zone = state.selectedZone ?: return
+        val app = state.selectedApplication ?: return
+        val current = state.selectedTransform ?: return
+        if (!state.editable) return
+        val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
+        val next = ImageTransformGeometry.moveBy(current, dxMm, dyMm, zone, sizeObj)
+        if (next != app.transform) changeSelection(app.copy(transform = next))
+    }
+
+    fun centerSelected() {
+        val state = _uiState.value
+        val zone = state.selectedZone ?: return
+        val app = state.selectedApplication ?: return
+        val current = state.selectedTransform ?: return
+        if (!state.editable) return
+        val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
+        val next = ImageTransformGeometry.centerInZone(current, zone, sizeObj)
+        if (next != app.transform) changeSelection(app.copy(transform = next))
+    }
+
+    fun rotateSelectedBy(deltaDegrees: Double) {
+        val state = _uiState.value
+        val zone = state.selectedZone ?: return
+        val app = state.selectedApplication ?: return
+        val current = state.selectedTransform ?: return
+        if (!state.editable) return
+        val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
+        val next = ImageTransformGeometry.rotateBy(current, deltaDegrees, zone, sizeObj)
+        if (next == current && deltaDegrees != 0.0) {
+            _uiState.update { it.copy(notice = PersonalizationNotice.ROTATION_BLOCKED) }
+            return
+        }
+        if (next != app.transform) changeSelection(app.copy(transform = next))
+    }
+
+    fun updateSelectedTransform(transform: ImageTransform) {
+        val state = _uiState.value
+        val zone = state.selectedZone ?: return
+        val app = state.selectedApplication ?: return
+        if (!state.editable) return
+        val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
+        val normalized = transform.normalized()
+        if (!ImageTransformGeometry.fitsInZone(normalized, zone, sizeObj, tolerance = 0.0)) return
+        val geometry = state.selectedGeometry
+        if (geometry != null && !ImageTransformGeometry.matchesAspectRatio(normalized, geometry))
+            return
+        if (normalized != app.transform) changeSelection(app.copy(transform = normalized))
     }
 
     fun removeSelection() {
@@ -349,7 +630,10 @@ class PersonalizationViewModel(
         val context = editor ?: return
         if (!_uiState.value.editable) return
         val target = _uiState.value.template?.zones?.find { it.id == toZone } ?: return
-        val moved = moveSelection(context.selections, fromZone, target)
+        val sourceApp = context.selections.find { it.zoneId == fromZone }
+        val sourceKey = sourceApp?.fileId ?: sourceApp?.printVersionId
+        val geometry = sourceKey?.let { geometries[it] }
+        val moved = moveSelection(context.selections, fromZone, target, geometry)
         if (moved == null) {
             _uiState.update { it.copy(notice = PersonalizationNotice.OCCUPIED_ZONE) }
             return
@@ -364,7 +648,7 @@ class PersonalizationViewModel(
         val context = editor ?: return
         if (!_uiState.value.editable) return
         context.selections =
-            context.selections.filterNot { it.zoneId == selection.zoneId } + selection
+            context.selections.filterNot { it.zoneId == selection.zoneId } + selection.normalized()
         changed(context)
     }
 
@@ -375,6 +659,7 @@ class PersonalizationViewModel(
         _uiState.update {
             it.copy(
                 selections = context.selections,
+                imageGeometries = geometries.toMap(),
                 dirty = true,
                 selectedZoneId = context.zoneId,
                 side = context.side,
@@ -429,7 +714,7 @@ class PersonalizationViewModel(
         )
             return
         val zone = _uiState.value.template?.zones?.find { it.id == picked.zoneId } ?: return
-        val size = zone.sizes.firstOrNull() ?: return
+        val size = zone.defaultSize ?: return
         pendingPhoto = null
         val epoch = ++generation
         writesDraft = false
@@ -450,9 +735,28 @@ class PersonalizationViewModel(
                 if (!current(epoch, context)) return@launch
                 if (uploaded.ownerId != owner)
                     throw PersonalizationFailure(PersonalizationFailureReason.INVALID_RESPONSE)
+                val geometry =
+                    uploaded.geometry()
+                        ?: if (image.widthPx != null && image.heightPx != null)
+                            ImageGeometry(image.widthPx, image.heightPx)
+                        else null
+                geometry?.let { geometries[uploaded.id] = it }
+                val initialTransform = geometry?.let {
+                    ImageTransformGeometry.initialTransform(
+                        zone = zone,
+                        size = size,
+                        geometry = it,
+                        scalePreset = TransformSizePreset.MEDIUM,
+                    )
+                }
                 context.selections =
                     context.selections.filterNot { it.zoneId == zone.id } +
-                        DesignSelection(zone.id, size.id, fileId = uploaded.id)
+                        DesignSelection(
+                            zoneId = zone.id,
+                            zoneSizeId = size.id,
+                            fileId = uploaded.id,
+                            transform = initialTransform,
+                        )
                 context.zoneId = zone.id
                 _uiState.update { it.copy(busy = false, uploading = false) }
                 changed(context)
@@ -489,9 +793,6 @@ class PersonalizationViewModel(
                 val response =
                     if (id == null) repository.create(content).getOrThrow()
                     else {
-                        // A worker can change the ETag without editing the content. Refresh only
-                        // after
-                        // proving the accepted version/content still match our base snapshot.
                         val latest = repository.design(id).getOrThrow()
                         requireOwned(listOf(latest.design))
                         if (latest.design.status == DesignStatus.CONGELADO)
@@ -591,11 +892,19 @@ class PersonalizationViewModel(
                         ?.find { it.id == context.zoneId }
                         ?.let { context.side = it.side }
                 }
+                val options =
+                    template?.let {
+                        repository.templateOptions(it.productId, it.sizeId).getOrNull()
+                    } ?: _uiState.value.templateOptions
+                if (!current(epoch, context)) return@launch
                 persist()
                 _uiState.update {
                     it.copy(
                         busy = false,
+                        step = EditorStep.EDIT,
                         saved = copy,
+                        templateOptions = options,
+                        templates = options.map(DesignTemplate::header),
                         template = template,
                         selectedZoneId = context.zoneId,
                         side = context.side,
@@ -649,9 +958,17 @@ class PersonalizationViewModel(
             val result = repository.analyze(id)
             if (!current(epoch, context)) return@launch
             val analysis = result.getOrNull()
+            if (analysis != null && analysis.version == context.baseVersion) {
+                analysis.applications.forEach { app ->
+                    val key = app.fileId ?: app.printVersionId
+                    val geo = app.geometry()
+                    if (key != null && geo != null) geometries[key] = geo
+                }
+            }
             _uiState.update {
                 it.copy(
                     busy = false,
+                    imageGeometries = geometries.toMap(),
                     analysis = analysis?.takeIf { it.version == context.baseVersion },
                     error =
                         if (analysis != null && analysis.version != context.baseVersion)
@@ -712,28 +1029,7 @@ class PersonalizationViewModel(
     }
 
     fun loadMoreTemplates() {
-        val context = editor ?: return
-        val cursor = _uiState.value.templatesCursor ?: return
-        val product = context.productId ?: return
-        if (!_uiState.value.editable || context.designId != null) return
-        val epoch = generation
-        _uiState.update { it.copy(busy = true) }
-        readJob = viewModelScope.launch {
-            val result = repository.templates(product, context.sizeId, cursor)
-            if (!current(epoch, context)) return@launch
-            result.fold(
-                onSuccess = { page ->
-                    _uiState.update {
-                        it.copy(
-                            busy = false,
-                            templates = (it.templates + page.items).distinctBy { t -> t.id },
-                            templatesCursor = page.nextCursor,
-                        )
-                    }
-                },
-                onFailure = { e -> _uiState.update { it.copy(busy = false, error = failure(e)) } },
-            )
-        }
+        // Fixed template options are returned in full by /api/v1/template-options.
     }
 
     fun loadMoreDesigns() = more(false)
@@ -758,9 +1054,15 @@ class PersonalizationViewModel(
                 if (!current(epoch)) return@launch
                 result.fold(
                     onSuccess = { page ->
+                        page.items.forEach { artwork ->
+                            artwork.geometry()?.let {
+                                geometries.putIfAbsent(artwork.versionId, it)
+                            }
+                        }
                         _uiState.update {
                             it.copy(
                                 busy = false,
+                                imageGeometries = geometries.toMap(),
                                 prints = (it.prints + page.items).distinctBy { p -> p.id },
                                 printsCursor = page.nextCursor,
                             )
@@ -824,8 +1126,8 @@ class PersonalizationViewModel(
         context.variantId = document.variantId
         context.templateId = document.templateId
         context.baseVersion = document.version
-        context.baseSelections = document.applications
-        context.selections = document.applications
+        context.baseSelections = document.applications.map(DesignSelection::normalized)
+        context.selections = document.applications.map(DesignSelection::normalized)
         context.dirty = false
         context.uncertain = false
     }
@@ -883,6 +1185,7 @@ class PersonalizationViewModel(
         savedState["personalization.e.version"] = c.baseVersion
         savedState["personalization.e.zone"] = c.zoneId
         savedState["personalization.e.side"] = c.side.name
+        savedState["personalization.e.step"] = c.step.name
         savedState["personalization.e.dirty"] = c.dirty
         savedState["personalization.e.uncertain"] = c.uncertain
         savedState["personalization.e.fromLibrary"] = c.openedFromLibrary
@@ -892,25 +1195,53 @@ class PersonalizationViewModel(
 
     private fun encode(values: List<DesignSelection>) =
         ArrayList(
-            values.map {
-                it.zoneId +
-                    "|" +
-                    it.zoneSizeId +
-                    "|" +
-                    (it.fileId ?: "-") +
-                    "|" +
-                    (it.printVersionId ?: "-")
+            values.map { s ->
+                val base =
+                    s.zoneId +
+                        "|" +
+                        s.zoneSizeId +
+                        "|" +
+                        (s.fileId ?: "-") +
+                        "|" +
+                        (s.printVersionId ?: "-")
+                val t = s.transform?.normalized()
+                if (t == null) base
+                else
+                    base +
+                        "|" +
+                        ImageTransformGeometry.formatMm(t.centerXmm) +
+                        "," +
+                        ImageTransformGeometry.formatMm(t.centerYmm) +
+                        "," +
+                        ImageTransformGeometry.formatMm(t.widthMm) +
+                        "," +
+                        ImageTransformGeometry.formatMm(t.heightMm) +
+                        "," +
+                        ImageTransformGeometry.formatMm(t.rotationDegrees)
             },
         )
 
     private fun decode(key: String): List<DesignSelection> =
         savedState.get<ArrayList<String>>(key).orEmpty().take(20).map { row ->
             val parts = row.split('|')
-            require(parts.size == 4 && validDesignId(parts[0]) && validDesignId(parts[1]))
+            require(parts.size in 4..5 && validDesignId(parts[0]) && validDesignId(parts[1]))
             val file = parts[2].takeUnless { it == "-" }?.also { require(validDesignId(it)) }
             val print = parts[3].takeUnless { it == "-" }?.also { require(validDesignId(it)) }
             require((file == null) != (print == null))
-            DesignSelection(parts[0], parts[1], file, print)
+            val transform =
+                if (parts.size == 5) {
+                    val nums = parts[4].split(',')
+                    require(nums.size == 5)
+                    ImageTransform(
+                            BigDecimal(nums[0]),
+                            BigDecimal(nums[1]),
+                            BigDecimal(nums[2]),
+                            BigDecimal(nums[3]),
+                            BigDecimal(nums[4]),
+                        )
+                        .normalized()
+                } else null
+            DesignSelection(parts[0], parts[1], file, print, transform)
         }
 
     private fun restoreEditor(): Editor? =
@@ -933,6 +1264,10 @@ class PersonalizationViewModel(
                     side =
                         DesignSide.valueOf(
                             savedState.get<String>("personalization.e.side") ?: "FRONT",
+                        ),
+                    step =
+                        EditorStep.valueOf(
+                            savedState.get<String>("personalization.e.step") ?: "EDIT",
                         ),
                     dirty = savedState["personalization.e.dirty"] ?: false,
                     uncertain = savedState["personalization.e.uncertain"] ?: false,
