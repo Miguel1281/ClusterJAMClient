@@ -117,7 +117,6 @@ fun PasswordRecoveryScreen(
                 stringResource(R.string.auth_recovery_password),
                 enabled = !state.isBusy,
                 password = true,
-                maxLength = AuthValidator.MAX_PASSWORD_LENGTH,
                 hint = stringResource(R.string.auth_password_hint),
                 error =
                     fieldMessage(state.error, AuthFieldKind.Password)
@@ -129,7 +128,6 @@ fun PasswordRecoveryScreen(
                 stringResource(R.string.auth_recovery_confirmation),
                 enabled = !state.isBusy,
                 password = true,
-                maxLength = AuthValidator.MAX_PASSWORD_LENGTH,
                 error = if (mismatch) stringResource(R.string.auth_password_mismatch) else null,
                 onDone = { if (canRecover) onRecoverPassword() },
             )

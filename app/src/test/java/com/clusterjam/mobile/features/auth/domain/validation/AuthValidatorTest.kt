@@ -22,42 +22,13 @@ class AuthValidatorTest {
     }
 
     @Test
-    fun passwordMustMeetLengthCaseDigitAndSpecialCharacterRules() {
-        assertEquals(AuthValidationError.PASSWORD_TOO_SHORT, AuthValidator.passwordError("Ab1!567"))
-        assertNull(AuthValidator.passwordError("Abcdef1!"))
-        assertEquals(
-            AuthValidationError.PASSWORD_MISSING_CASE,
-            AuthValidator.passwordError("12345678!"),
-        )
-        assertEquals(
-            AuthValidationError.PASSWORD_MISSING_CASE,
-            AuthValidator.passwordError("abcdef1!"),
-        )
-        assertEquals(
-            AuthValidationError.PASSWORD_MISSING_CASE,
-            AuthValidator.passwordError("ABCDEF1!"),
-        )
-        assertEquals(
-            AuthValidationError.PASSWORD_MISSING_CASE,
-            AuthValidator.passwordError("        "),
-        )
-        assertEquals(
-            AuthValidationError.PASSWORD_MISSING_DIGIT,
-            AuthValidator.passwordError("Abcdefg!"),
-        )
-        assertEquals(
-            AuthValidationError.PASSWORD_MISSING_SPECIAL,
-            AuthValidator.passwordError("Abcdefg1"),
-        )
-        assertEquals(
-            AuthValidationError.PASSWORD_MISSING_SPECIAL,
-            AuthValidator.passwordError("Abcdef 1"),
-        )
-        assertNull(AuthValidator.passwordError("A1!" + "b".repeat(61)))
-        assertEquals(
-            AuthValidationError.PASSWORD_TOO_LONG,
-            AuthValidator.passwordError("A1!" + "b".repeat(62)),
-        )
+    fun passwordRequiresAtLeastEightCharacters() {
+        assertEquals(AuthValidationError.PASSWORD_TOO_SHORT, AuthValidator.passwordError("1234567"))
+        assertNull(AuthValidator.passwordError("12345678"))
+        assertNull(AuthValidator.passwordError("abcdefgh"))
+        assertNull(AuthValidator.passwordError("ABCDEFGH"))
+        assertNull(AuthValidator.passwordError("        "))
+        assertNull(AuthValidator.passwordError("a".repeat(65)))
     }
 
     @Test

@@ -244,10 +244,9 @@ el correo de contacto y registro tiene un máximo de 128 caracteres. Los campos
 obligatorios rechazan valores en blanco y los nombres/direcciones normalizan espacios.
 Login y recuperación conservan el límite de correo de 254 caracteres para no bloquear
 cuentas existentes; en confirmación el correo pendiente se muestra solo para lectura. Las
-contraseñas nuevas, en registro y recuperación, requieren entre 8 y 64 caracteres con al
-menos una mayúscula, una minúscula, un número y un carácter especial; login conserva las
-credenciales existentes. Registro y recuperación conservan la indicación breve original
-«Al menos 8 caracteres.», sin listas de requisitos ni contadores. Los límites de entrada
+contraseñas nuevas, en registro y recuperación, requieren únicamente al menos 8 caracteres;
+login conserva las credenciales existentes. Registro y recuperación conservan la indicación
+breve «Al menos 8 caracteres.», sin listas de requisitos ni contadores. Los límites de entrada
 se aplican silenciosamente; teléfono, CP y códigos filtran caracteres no numéricos.
 La búsqueda del catálogo se limita a 60 caracteres y los filtros de precio a seis
 dígitos enteros y dos decimales, enviados como centavos enteros al servidor.

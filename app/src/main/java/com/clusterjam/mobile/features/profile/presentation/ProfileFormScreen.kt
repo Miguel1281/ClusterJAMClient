@@ -140,7 +140,6 @@ fun ProfileFormScreen(
                 enabled = enabled,
                 keyboardType = KeyboardType.Email,
                 maxLength = AuthValidator.MAX_EMAIL_LENGTH,
-                hint = stringResource(R.string.profile_contact_hint),
                 error =
                     if (state.validationError == ProfileValidationError.INVALID_CONTACT_EMAIL)
                         stringResource(R.string.auth_validation_email)
