@@ -317,4 +317,100 @@ class PersonalizationApiContractTest {
             }
         }
     }
+
+    @Test
+    fun templateOptionsPrintsAnalysesAndTransformValidationRejectMalformedPayloads() = runBlocking {
+        MockWebServer().use { server ->
+            val repo = repo(server)
+            // Invalid arguments never reach the network
+            assertTrue(repo.templateOptions("bad-uuid", 1).isFailure)
+            assertTrue(repo.templateOptions(Designs.product, 0).isFailure)
+            val badTransform =
+                ImageTransform(
+                    java.math.BigDecimal("-1.000"),
+                    java.math.BigDecimal("100.000"),
+                    java.math.BigDecimal("50.000"),
+                    java.math.BigDecimal("50.000"),
+                    java.math.BigDecimal("0.000"),
+                )
+            assertTrue(
+                repo
+                    .create(
+                        Designs.design
+                            .content()
+                            .copy(
+                                applications =
+                                    listOf(Designs.selection.copy(transform = badTransform)),
+                            ),
+                    )
+                    .isFailure,
+            )
+            assertEquals(0, server.requestCount)
+
+            // Malformed template-options responses
+            val validOption =
+                """{"id":"${Designs.templateId}","productId":"${Designs.product}","sizeId":1,"number":1,"active":true,"presetCode":"template-1","presetName":"Plantilla 1","presetRevision":1,"front":{"widthMm":"500","heightMm":"700"},"back":{"widthMm":"500","heightMm":"700"},"zones":[{"id":"${Designs.zoneId}","code":"front-lower","side":"FRONT","xMm":"100","yMm":"280","widthMm":"300","heightMm":"300","sizes":[{"id":"${Designs.sizeId}","label":"LARGE","widthMm":"300","heightMm":"300","surchargeCents":8000}]}]}"""
+            for (badBody in
+                listOf(
+                    "[]",
+                    "[123]",
+                    "[${validOption.replace("\"active\":true", "\"active\":false")}]",
+                    "[${validOption.replace(Designs.product, Designs.owner)}]",
+                    "[${validOption.replace("\"sizeId\":1", "\"sizeId\":2")}]",
+                    "[$validOption,$validOption]",
+                )) {
+                server.enqueue(response(badBody))
+                val err =
+                    repo.templateOptions(Designs.product, 1).exceptionOrNull()
+                        as PersonalizationFailure
+                assertEquals(PersonalizationFailureReason.INVALID_RESPONSE, err.reason)
+            }
+
+            // Prints with surcharge and thumbnail dimensions
+            val printPage =
+                """{"items":[{"id":"${Designs.printId}","name":"Sun","version":{"id":"${Designs.printVersion}","surchargeCents":2500},"thumbnail":{"id":"${Designs.fileId}","widthPx":800,"heightPx":600}}],"nextCursor":null}"""
+            server.enqueue(response(printPage))
+            val print = repo.prints().getOrThrow().items.single()
+            assertEquals(2500L, print.surchargeCents)
+            assertEquals(800, print.thumbnailWidthPx)
+            assertEquals(600, print.thumbnailHeightPx)
+
+            // Full analysis payload parsing placement & surcharges
+            val fullAnalysis =
+                """{"designId":"${Designs.designId}","designVersion":1,"analysis":{"currency":"MXN","diagnosticOnly":true,"personalizationSurchargeCents":10500,"applications":[{"zoneId":"${Designs.zoneId}","zoneSizeId":"${Designs.sizeId}","fileId":null,"printVersionId":"${Designs.printVersion}","side":"FRONT","imageWidthPx":800,"imageHeightPx":600,"placement":{"xMm":"190.000","yMm":"385.000","widthMm":"120.000","heightMm":"90.000","centerXmm":"250.000","centerYmm":"430.000","rotationDegrees":"15.000"},"effectiveDpi":"250","resolutionStatus":"SUFFICIENT","zoneSurchargeCents":8000,"printSurchargeCents":2500,"totalSurchargeCents":10500}]}}"""
+            server.enqueue(response(fullAnalysis))
+            val analysis = repo.analyze(Designs.designId).getOrThrow()
+            assertEquals(10500L, analysis.surchargeCents)
+            assertEquals(1, analysis.applications.size)
+            val app = analysis.applications.single()
+            assertEquals(800, app.imageWidthPx)
+            assertEquals(600, app.imageHeightPx)
+            assertEquals(15.0, app.placement.rotation, 0.001)
+            assertEquals(8000L, app.zoneSurchargeCents)
+            assertEquals(2500L, app.printSurchargeCents)
+            assertEquals(10500L, app.totalSurchargeCents)
+
+            // Transform parsing with default rotationDegrees=0 and malformed decimal rejections
+            val defaultRotApps =
+                """[{"zoneId":"${Designs.zoneId}","zoneSizeId":"${Designs.sizeId}","printVersionId":"${Designs.printVersion}","transform":{"centerXmm":"250","centerYmm":"430","widthMm":"120","heightMm":"120"}}]"""
+            server.enqueue(response(Designs.json(applications = defaultRotApps)))
+            val parsedDefault = repo.design(Designs.designId).getOrThrow().design
+            assertEquals(0.0, parsedDefault.applications.single().transform!!.rotation, 0.001)
+
+            for (badTransformJson in
+                listOf(
+                    """{"centerXmm":"1e2","centerYmm":"430","widthMm":"120","heightMm":"120"}""",
+                    """{"centerXmm":"250.1234","centerYmm":"430","widthMm":"120","heightMm":"120"}""",
+                    """{"centerXmm":"abc","centerYmm":"430","widthMm":"120","heightMm":"120"}""",
+                    """{"centerXmm":"250","centerYmm":"430","widthMm":"0","heightMm":"120"}""",
+                    """{"centerXmm":"250","centerYmm":"430","widthMm":"120","heightMm":"120","rotationDegrees":"181"}""",
+                )) {
+                val apps =
+                    """[{"zoneId":"${Designs.zoneId}","zoneSizeId":"${Designs.sizeId}","printVersionId":"${Designs.printVersion}","transform":$badTransformJson}]"""
+                server.enqueue(response(Designs.json(applications = apps)))
+                val err = repo.design(Designs.designId).exceptionOrNull() as PersonalizationFailure
+                assertEquals(PersonalizationFailureReason.INVALID_RESPONSE, err.reason)
+            }
+        }
+    }
 }

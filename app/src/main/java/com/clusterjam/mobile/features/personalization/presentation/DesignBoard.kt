@@ -188,9 +188,9 @@ internal fun DesignBoard(
                                             if (
                                                 elapsed >= viewConfiguration.longPressTimeoutMillis
                                             ) {
-                                                if (canLongPressMove && startZone != null) {
+                                                if (canLongPressMove) {
                                                     mode = "MOVE"
-                                                    dragFrom = startZone.id
+                                                    dragFrom = startZone!!.id
                                                     dragPoint = change.position
                                                     lastPos = change.position
                                                     change.consume()
@@ -200,34 +200,30 @@ internal fun DesignBoard(
                                             }
                                             val dist = (change.position - startPos).getDistance()
                                             if (dist > viewConfiguration.touchSlop) {
-                                                if (
-                                                    isSelectedOccupied &&
-                                                        startZone != null &&
-                                                        startApp != null
-                                                ) {
+                                                if (isSelectedOccupied) {
+                                                    val zone = startZone!!
+                                                    val app = startApp!!
                                                     mode = "PAN"
                                                     val sizeObj =
-                                                        startZone.sizes.find {
-                                                            it.id == startApp.zoneSizeId
-                                                        } ?: startZone.defaultSize
+                                                        zone.sizes.find { it.id == app.zoneSizeId }
+                                                            ?: zone.defaultSize
                                                     val sourceKey =
-                                                        startApp.fileId
-                                                            ?: startApp.printVersionId.orEmpty()
+                                                        app.fileId ?: app.printVersionId.orEmpty()
                                                     val geo =
                                                         snapshot.imageGeometries[sourceKey]
-                                                            ?: startApp.transform?.let(
+                                                            ?: app.transform?.let(
                                                                 ::transformAspectGeometry,
                                                             )
                                                     val initial =
                                                         liveTransform
-                                                            ?: startApp.transform
+                                                            ?: app.transform
                                                             ?: snapshot.analysis
                                                                 ?.applications
-                                                                ?.find { it.zoneId == startZone.id }
+                                                                ?.find { it.zoneId == zone.id }
                                                                 ?.placement
                                                             ?: ImageTransformGeometry
                                                                 .initialTransform(
-                                                                    startZone,
+                                                                    zone,
                                                                     sizeObj,
                                                                     geo,
                                                                     TransformSizePreset.LARGE,
@@ -238,7 +234,7 @@ internal fun DesignBoard(
                                                             initial,
                                                             dxMm = delta.x / scale,
                                                             dyMm = delta.y / scale,
-                                                            zone = startZone,
+                                                            zone = zone,
                                                             size = sizeObj,
                                                         )
                                                     panTransform = next
@@ -260,9 +256,9 @@ internal fun DesignBoard(
                                     "CANCEL" -> return@awaitEachGesture
                                     "MOVE" -> Unit
                                     null -> {
-                                        if (canLongPressMove && startZone != null) {
+                                        if (canLongPressMove) {
                                             mode = "MOVE"
-                                            dragFrom = startZone.id
+                                            dragFrom = startZone!!.id
                                             dragPoint = startPos
                                         } else {
                                             return@awaitEachGesture
@@ -436,71 +432,62 @@ internal fun DesignBoard(
                             drawRect(color = accent, style = Stroke(1.5.dp.toPx()))
                         }
                         // Corner resize handles
-                        val handleAlignments =
+                        val handleSpecs =
                             listOf(
-                                Alignment.TopStart,
-                                Alignment.TopEnd,
-                                Alignment.BottomStart,
-                                Alignment.BottomEnd,
+                                Triple(Alignment.TopStart, "TopStart", -1.0 to -1.0),
+                                Triple(Alignment.TopEnd, "TopEnd", 1.0 to -1.0),
+                                Triple(Alignment.BottomStart, "BottomStart", -1.0 to 1.0),
+                                Triple(Alignment.BottomEnd, "BottomEnd", 1.0 to 1.0),
                             )
-                        handleAlignments.forEach { corner ->
-                            val signX =
-                                if (corner == Alignment.TopStart || corner == Alignment.BottomStart)
-                                    -1.0
-                                else 1.0
-                            val signY =
-                                if (corner == Alignment.TopStart || corner == Alignment.TopEnd) -1.0
-                                else 1.0
+                        handleSpecs.forEach { (corner, tag, signs) ->
+                            val (signX, signY) = signs
                             Box(
-                                Modifier.align(corner).size(22.dp).pointerInput(
-                                    zone.id,
-                                    app,
-                                    geometry,
-                                    scale,
-                                    corner,
-                                ) {
-                                    var startTransform = effectiveTransform
-                                    var startHalfDiag =
-                                        hypot(
-                                            startTransform.width / 2.0,
-                                            startTransform.height / 2.0,
-                                        )
-                                    var accX = 0.0
-                                    var accY = 0.0
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            startTransform = liveTransform ?: effectiveTransform
-                                            startHalfDiag =
-                                                hypot(
-                                                        startTransform.width / 2.0,
-                                                        startTransform.height / 2.0,
-                                                    )
-                                                    .coerceAtLeast(1.0)
-                                            accX = signX * startTransform.width / 2.0
-                                            accY = signY * startTransform.height / 2.0
-                                        },
-                                        onDragEnd = {
-                                            liveTransform?.let(currentCommit)
-                                            liveTransform = null
-                                        },
-                                        onDragCancel = { liveTransform = null },
-                                    ) { change, delta ->
-                                        change.consume()
-                                        accX += delta.x / scale
-                                        accY += delta.y / scale
-                                        val newDist = hypot(accX, accY).coerceAtLeast(1.0)
-                                        val factor = newDist / startHalfDiag
-                                        val next =
-                                            ImageTransformGeometry.scaleBy(
-                                                current = startTransform,
-                                                factor = factor,
-                                                zone = zone,
-                                                size = sizeObj,
-                                                geometry = geometry,
+                                Modifier.align(corner)
+                                    .size(22.dp)
+                                    .testTag("resizeHandle_$tag")
+                                    .pointerInput(zone.id, app, geometry, scale, corner) {
+                                        var startTransform = effectiveTransform
+                                        var startHalfDiag =
+                                            hypot(
+                                                startTransform.width / 2.0,
+                                                startTransform.height / 2.0,
                                             )
-                                        liveTransform = next
-                                    }
-                                },
+                                        var accX = 0.0
+                                        var accY = 0.0
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                startTransform = liveTransform ?: effectiveTransform
+                                                startHalfDiag =
+                                                    hypot(
+                                                            startTransform.width / 2.0,
+                                                            startTransform.height / 2.0,
+                                                        )
+                                                        .coerceAtLeast(1.0)
+                                                accX = signX * startTransform.width / 2.0
+                                                accY = signY * startTransform.height / 2.0
+                                            },
+                                            onDragEnd = {
+                                                liveTransform?.let(currentCommit)
+                                                liveTransform = null
+                                            },
+                                            onDragCancel = { liveTransform = null },
+                                        ) { change, delta ->
+                                            change.consume()
+                                            accX += delta.x / scale
+                                            accY += delta.y / scale
+                                            val newDist = hypot(accX, accY).coerceAtLeast(1.0)
+                                            val factor = newDist / startHalfDiag
+                                            val next =
+                                                ImageTransformGeometry.scaleBy(
+                                                    current = startTransform,
+                                                    factor = factor,
+                                                    zone = zone,
+                                                    size = sizeObj,
+                                                    geometry = geometry,
+                                                )
+                                            liveTransform = next
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Surface(
@@ -518,6 +505,7 @@ internal fun DesignBoard(
                             Modifier.align(Alignment.TopCenter)
                                 .offset(y = (-22).dp)
                                 .size(26.dp)
+                                .testTag("rotateHandle")
                                 .pointerInput(zone.id, app, scale) {
                                     var baseTransform = effectiveTransform
                                     var accumX = 0.0

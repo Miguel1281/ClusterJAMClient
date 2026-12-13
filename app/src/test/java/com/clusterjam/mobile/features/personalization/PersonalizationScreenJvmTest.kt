@@ -463,4 +463,280 @@ class PersonalizationScreenJvmTest {
         }
         assertNull(moved)
     }
+
+    @Test
+    fun boardGesturesCommitPanResizeAndRotationWithinZoneLimits() {
+        val lowerZone =
+            PrintZone(
+                id = Designs.zoneId,
+                code = "front-lower",
+                side = DesignSide.FRONT,
+                x = 100.0,
+                y = 280.0,
+                width = 300.0,
+                height = 300.0,
+                sizes = listOf(ZoneSize(Designs.sizeId, "LARGE", 300.0, 300.0, 8000L)),
+            )
+        val initialTransform =
+            ImageTransform(
+                java.math.BigDecimal("250.000"),
+                java.math.BigDecimal("430.000"),
+                java.math.BigDecimal("120.000"),
+                java.math.BigDecimal("120.000"),
+                java.math.BigDecimal("0.000"),
+            )
+        val committed = mutableListOf<ImageTransform>()
+        val boardState =
+            PersonalizationUiState(
+                editor = true,
+                template =
+                    Designs.template.copy(
+                        front = Dimensions(500.0, 700.0),
+                        back = Dimensions(500.0, 700.0),
+                        zones = listOf(lowerZone),
+                    ),
+                selectedZoneId = lowerZone.id,
+                selections = listOf(Designs.selection.copy(transform = initialTransform)),
+                imageGeometries = mapOf(Designs.printVersion to ImageGeometry(1000, 1000)),
+                dirty = true,
+            )
+        compose.setContent {
+            ClusterJAMClientTheme {
+                DesignBoard(
+                    state = boardState,
+                    imageLoader = null,
+                    resolve = { Result.failure(IllegalStateException()) },
+                    onZone = {},
+                    onMove = { _, _ -> },
+                    onTransformCommit = { committed.add(it) },
+                )
+            }
+        }
+        // 1. Immediate drag pans image inside zone
+        compose.onNodeWithTag("designBoard").performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, height * 0.614f),
+                end = Offset(width * 0.65f, height * 0.65f),
+                durationMillis = 120,
+            )
+        }
+        assertTrue(committed.isNotEmpty())
+        assertTrue(
+            ImageTransformGeometry.fitsInZone(committed.last(), lowerZone, lowerZone.defaultSize),
+        )
+
+        // 2. Corner resize handle scales proportionally within zone
+        val beforeResize = committed.size
+        compose.onNodeWithTag("resizeHandle_BottomEnd").performTouchInput {
+            swipe(start = center, end = center + Offset(24f, 24f), durationMillis = 120)
+        }
+        assertTrue(committed.size > beforeResize)
+        assertTrue(
+            ImageTransformGeometry.fitsInZone(committed.last(), lowerZone, lowerZone.defaultSize),
+        )
+
+        // 3. Rotation handle rotates around center within zone
+        val beforeRotate = committed.size
+        compose.onNodeWithTag("rotateHandle").performTouchInput {
+            swipe(start = center, end = center + Offset(28f, 12f), durationMillis = 120)
+        }
+        assertTrue(committed.size > beforeRotate)
+        assertTrue(
+            ImageTransformGeometry.fitsInZone(committed.last(), lowerZone, lowerZone.defaultSize),
+        )
+    }
+
+    @Test
+    fun editorFineControlsTemplateSwitchDialogZoneNamesAndReviewSurchargeWork() {
+        var scaled = 0.0
+        var nudged: Pair<Double, Double>? = null
+        var switched = ""
+        var confirmed = false
+        var canceled = false
+        var reviewed = false
+        val allZones =
+            listOf(
+                PrintZone(
+                    "10000000-0000-4000-8000-000000000001",
+                    "front-upper-left",
+                    DesignSide.FRONT,
+                    90.0,
+                    150.0,
+                    100.0,
+                    100.0,
+                    listOf(ZoneSize(Designs.sizeId, "LARGE", 100.0, 100.0, 1000L)),
+                ),
+                PrintZone(
+                    "10000000-0000-4000-8000-000000000002",
+                    "front-upper-center",
+                    DesignSide.FRONT,
+                    200.0,
+                    150.0,
+                    100.0,
+                    100.0,
+                    listOf(ZoneSize(Designs.sizeId, "LARGE", 100.0, 100.0, 1000L)),
+                ),
+                PrintZone(
+                    "10000000-0000-4000-8000-000000000003",
+                    "front-upper-right",
+                    DesignSide.FRONT,
+                    310.0,
+                    150.0,
+                    100.0,
+                    100.0,
+                    listOf(ZoneSize(Designs.sizeId, "LARGE", 100.0, 100.0, 1000L)),
+                ),
+                PrintZone(
+                    "10000000-0000-4000-8000-000000000004",
+                    "front-upper",
+                    DesignSide.FRONT,
+                    100.0,
+                    150.0,
+                    300.0,
+                    150.0,
+                    listOf(ZoneSize(Designs.sizeId, "LARGE", 300.0, 150.0, 2500L)),
+                ),
+                PrintZone(
+                    Designs.zoneId,
+                    "front-lower",
+                    DesignSide.FRONT,
+                    100.0,
+                    280.0,
+                    300.0,
+                    300.0,
+                    listOf(ZoneSize(Designs.sizeId, "LARGE", 300.0, 300.0, 8000L)),
+                ),
+                PrintZone(
+                    "10000000-0000-4000-8000-000000000005",
+                    "back-upper",
+                    DesignSide.BACK,
+                    75.0,
+                    100.0,
+                    350.0,
+                    150.0,
+                    listOf(ZoneSize(Designs.secondSize, "LARGE", 350.0, 150.0, 2500L)),
+                ),
+                PrintZone(
+                    "10000000-0000-4000-8000-000000000006",
+                    "back-lower",
+                    DesignSide.BACK,
+                    75.0,
+                    280.0,
+                    350.0,
+                    300.0,
+                    listOf(ZoneSize(Designs.secondSize, "LARGE", 350.0, 300.0, 8000L)),
+                ),
+                PrintZone(
+                    Designs.secondZone,
+                    "back-large",
+                    DesignSide.BACK,
+                    75.0,
+                    100.0,
+                    350.0,
+                    400.0,
+                    listOf(ZoneSize(Designs.secondSize, "LARGE", 350.0, 400.0, 10000L)),
+                ),
+            )
+        val opt1 =
+            Designs.template.copy(
+                id = Designs.templateId,
+                presetCode = "template-1",
+                presetName = "Plantilla 1",
+                front = Dimensions(500.0, 700.0),
+                back = Dimensions(500.0, 700.0),
+                zones = allZones,
+            )
+        val opt2 =
+            opt1.copy(
+                id = Designs.fileId,
+                number = 2,
+                presetCode = "template-2",
+                presetName = "Plantilla 2",
+            )
+        val selFront =
+            DesignSelection(
+                zoneId = Designs.zoneId,
+                zoneSizeId = Designs.sizeId,
+                printVersionId = Designs.printVersion,
+                transform =
+                    ImageTransform(
+                        java.math.BigDecimal("250.000"),
+                        java.math.BigDecimal("430.000"),
+                        java.math.BigDecimal("120.000"),
+                        java.math.BigDecimal("120.000"),
+                        java.math.BigDecimal("12.000"),
+                    ),
+            )
+        val selBack =
+            DesignSelection(
+                zoneId = Designs.secondZone,
+                zoneSizeId = Designs.secondSize,
+                printVersionId = Designs.printVersion,
+            )
+        var state by
+            mutableStateOf(
+                PersonalizationUiState(
+                    editor = true,
+                    step = EditorStep.EDIT,
+                    template = opt1,
+                    templateOptions = listOf(opt1, opt2),
+                    selectedZoneId = Designs.zoneId,
+                    selections = listOf(selFront, selBack),
+                    prints = listOf(Designs.print),
+                    dirty = true,
+                    notice = PersonalizationNotice.ROTATION_BLOCKED,
+                ),
+            )
+        show(
+            { state },
+            DesignActions(
+                template = { switched = it },
+                confirmTemplateSwitch = { confirmed = true },
+                cancelTemplateSwitch = { canceled = true },
+                openReview = { reviewed = true },
+                scaleBy = { scaled = it },
+                moveBy = { dx, dy -> nudged = dx to dy },
+            ),
+        )
+        compose.onNodeWithTag("switchTemplate_2").performClick()
+        assertEquals(Designs.fileId, switched)
+        compose.onNodeWithText(label(R.string.design_rotation_blocked)).assertExists()
+        compose
+            .onNodeWithContentDescription(label(R.string.design_zoom_out))
+            .performScrollTo()
+            .performClick()
+        assertEquals(0.9, scaled, 0.001)
+        compose
+            .onNodeWithContentDescription(label(R.string.design_zoom_in))
+            .performScrollTo()
+            .performClick()
+        assertEquals(1.1, scaled, 0.001)
+        compose
+            .onNodeWithContentDescription(label(R.string.design_nudge_up))
+            .performScrollTo()
+            .performClick()
+        assertEquals(0.0 to -5.0, nudged)
+        compose
+            .onNodeWithContentDescription(label(R.string.design_nudge_right))
+            .performScrollTo()
+            .performClick()
+        assertEquals(5.0 to 0.0, nudged)
+        compose.onNodeWithTag("reviewDesign").performClick()
+        assertTrue(reviewed)
+
+        // Show template switch confirmation dialog
+        compose.runOnIdle { state = state.copy(pendingTemplateSwitchId = Designs.fileId) }
+        compose.onNodeWithText(label(R.string.design_switch_template_confirm)).performClick()
+        assertTrue(confirmed)
+        compose.onNodeWithText(label(R.string.design_keep_editing)).performClick()
+        assertTrue(canceled)
+
+        // Review step with both sides & surcharge summary
+        compose.runOnIdle {
+            state = state.copy(pendingTemplateSwitchId = null, step = EditorStep.REVIEW)
+        }
+        compose.onNodeWithText(label(R.string.design_review_zone_surcharge)).assertExists()
+        compose.onNodeWithText(label(R.string.design_review_separate_charges)).assertExists()
+        compose.onNodeWithText(label(R.string.design_review_admin_note)).assertExists()
+    }
 }

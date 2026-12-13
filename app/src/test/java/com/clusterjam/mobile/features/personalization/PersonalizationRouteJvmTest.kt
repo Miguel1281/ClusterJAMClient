@@ -211,4 +211,42 @@ class PersonalizationRouteJvmTest {
         compose.onNodeWithText(label(R.string.design_go_to_cart)).performClick()
         assertEquals(2, openedCart)
     }
+
+    @Test
+    fun fixedTemplateStepsNavigateBetweenChooserEditorAndReviewWithBackButton() {
+        val repo = DesignRepositoryFake()
+        val opt1 =
+            Designs.template.copy(
+                id = Designs.templateId,
+                presetCode = "template-1",
+                presetName = "Plantilla 1",
+            )
+        val opt2 =
+            opt1.copy(
+                id = Designs.fileId,
+                number = 2,
+                presetCode = "template-2",
+                presetName = "Plantilla 2",
+            )
+        repo.readTemplateOptions = { _, _ -> Result.success(listOf(opt1, opt2)) }
+        val vm = model(repo)
+        vm.beginNew(Designs.product, Designs.variant, 1)
+        var exited = false
+        show(vm, back = { exited = true })
+        compose.onNodeWithTag("templateOption_template-2").performClick()
+        compose.onNodeWithTag("confirmTemplateChoice").performClick()
+        compose.runOnIdle { assertEquals(EditorStep.EDIT, vm.uiState.value.step) }
+        compose.runOnIdle { vm.choosePrint(Designs.print) }
+        compose.onNodeWithTag("reviewDesign").performClick()
+        compose.runOnIdle { assertEquals(EditorStep.REVIEW, vm.uiState.value.step) }
+        // Back from REVIEW returns directly to EDIT without discarding edits
+        compose.onNodeWithTag("designBack").performClick()
+        compose.runOnIdle { assertEquals(EditorStep.EDIT, vm.uiState.value.step) }
+        // Discard edits and return to CHOOSE_TEMPLATE, then back exits route
+        compose.onNodeWithTag("designBack").performClick()
+        compose.onNodeWithText(label(R.string.design_discard)).performClick()
+        compose.runOnIdle { assertEquals(EditorStep.CHOOSE_TEMPLATE, vm.uiState.value.step) }
+        compose.onNodeWithTag("designBack").performClick()
+        assertTrue(exited)
+    }
 }
