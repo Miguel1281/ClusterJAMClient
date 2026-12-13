@@ -2,9 +2,9 @@ package com.clusterjam.mobile.features.personalization.presentation
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,15 +27,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.features.personalization.domain.*
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.sin
 
 private fun DrawScope.drawGarmentSilhouette(strokeWidthPx: Float) {
     val w = size.width
@@ -89,12 +90,6 @@ internal fun TemplateMiniPreview(
     }
 }
 
-private enum class BoardGestureMode {
-    MOVE,
-    RESIZE,
-    ROTATE,
-}
-
 @Composable
 internal fun DesignBoard(
     state: PersonalizationUiState,
@@ -122,6 +117,8 @@ internal fun DesignBoard(
         remember(template.id, activeSide, state.selectedZoneId, state.selectedApplication) {
             mutableStateOf<ImageTransform?>(null)
         }
+    val currentState by rememberUpdatedState(state)
+    val currentOnZone by rememberUpdatedState(onZone)
     val currentMove by rememberUpdatedState(onMove)
     val currentCommit by rememberUpdatedState(onTransformCommit)
 
@@ -153,34 +150,168 @@ internal fun DesignBoard(
                         Modifier.testTag("designBoard").pointerInput(
                             template.id,
                             activeSide,
-                            state.selections,
-                            state.editable,
                             width,
                             height,
                         ) {
-                            if (state.editable)
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { point ->
-                                        dragPoint = point
-                                        dragFrom =
-                                            hit(point)?.id?.takeIf { id ->
-                                                state.selections.any { it.zoneId == id }
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                if (down.isConsumed) return@awaitEachGesture
+                                val snapshot = currentState
+                                val startPos = down.position
+                                val startZone = hit(startPos)
+                                val startApp = startZone?.let { z ->
+                                    snapshot.selections.find { it.zoneId == z.id }
+                                }
+                                val isSelectedOccupied =
+                                    snapshot.editable &&
+                                        startZone != null &&
+                                        startApp != null &&
+                                        startZone.id == snapshot.selectedZoneId
+                                val canLongPressMove =
+                                    snapshot.editable && startZone != null && startApp != null
+
+                                var mode: String? = null
+                                var panTransform: ImageTransform? = null
+                                var lastPos = startPos
+
+                                val preLongPress =
+                                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change =
+                                                event.changes.firstOrNull { it.id == down.id }
+                                                    ?: return@withTimeoutOrNull "CANCEL"
+                                            if (!change.pressed) {
+                                                return@withTimeoutOrNull "TAP"
                                             }
-                                    },
-                                    onDrag = { change, delta ->
-                                        if (dragFrom != null) {
-                                            change.consume()
-                                            dragPoint += delta
+                                            val elapsed = change.uptimeMillis - down.uptimeMillis
+                                            if (
+                                                elapsed >= viewConfiguration.longPressTimeoutMillis
+                                            ) {
+                                                if (canLongPressMove && startZone != null) {
+                                                    mode = "MOVE"
+                                                    dragFrom = startZone.id
+                                                    dragPoint = change.position
+                                                    lastPos = change.position
+                                                    change.consume()
+                                                    return@withTimeoutOrNull "MOVE"
+                                                }
+                                                return@withTimeoutOrNull "CANCEL"
+                                            }
+                                            val dist = (change.position - startPos).getDistance()
+                                            if (dist > viewConfiguration.touchSlop) {
+                                                if (
+                                                    isSelectedOccupied &&
+                                                        startZone != null &&
+                                                        startApp != null
+                                                ) {
+                                                    mode = "PAN"
+                                                    val sizeObj =
+                                                        startZone.sizes.find {
+                                                            it.id == startApp.zoneSizeId
+                                                        } ?: startZone.defaultSize
+                                                    val sourceKey =
+                                                        startApp.fileId
+                                                            ?: startApp.printVersionId.orEmpty()
+                                                    val geo =
+                                                        snapshot.imageGeometries[sourceKey]
+                                                            ?: startApp.transform?.let(
+                                                                ::transformAspectGeometry,
+                                                            )
+                                                    val initial =
+                                                        liveTransform
+                                                            ?: startApp.transform
+                                                            ?: snapshot.analysis
+                                                                ?.applications
+                                                                ?.find { it.zoneId == startZone.id }
+                                                                ?.placement
+                                                            ?: ImageTransformGeometry
+                                                                .initialTransform(
+                                                                    startZone,
+                                                                    sizeObj,
+                                                                    geo,
+                                                                    TransformSizePreset.LARGE,
+                                                                )
+                                                    val delta = change.position - startPos
+                                                    val next =
+                                                        ImageTransformGeometry.moveBy(
+                                                            initial,
+                                                            dxMm = delta.x / scale,
+                                                            dyMm = delta.y / scale,
+                                                            zone = startZone,
+                                                            size = sizeObj,
+                                                        )
+                                                    panTransform = next
+                                                    liveTransform = next
+                                                    lastPos = change.position
+                                                    change.consume()
+                                                }
+                                                return@withTimeoutOrNull "DRAG"
+                                            }
                                         }
-                                    },
-                                    onDragEnd = {
-                                        val from = dragFrom
-                                        val to = hit(dragPoint)
-                                        if (from != null && to != null) currentMove(from, to.id)
-                                        dragFrom = null
-                                    },
-                                    onDragCancel = { dragFrom = null },
-                                )
+                                    }
+
+                                when (preLongPress) {
+                                    "TAP" -> {
+                                        if (!snapshot.busy && startZone != null)
+                                            currentOnZone(startZone.id)
+                                        return@awaitEachGesture
+                                    }
+                                    "CANCEL" -> return@awaitEachGesture
+                                    "MOVE" -> Unit
+                                    null -> {
+                                        if (canLongPressMove && startZone != null) {
+                                            mode = "MOVE"
+                                            dragFrom = startZone.id
+                                            dragPoint = startPos
+                                        } else {
+                                            return@awaitEachGesture
+                                        }
+                                    }
+                                }
+
+                                val activeMode = mode ?: return@awaitEachGesture
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change =
+                                        event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        if (activeMode == "MOVE") {
+                                            val from = dragFrom
+                                            val to = hit(dragPoint)
+                                            if (from != null && to != null) currentMove(from, to.id)
+                                            dragFrom = null
+                                        } else if (activeMode == "PAN") {
+                                            panTransform?.let(currentCommit)
+                                            liveTransform = null
+                                        }
+                                        break
+                                    }
+                                    val delta = change.position - lastPos
+                                    lastPos = change.position
+                                    change.consume()
+                                    if (activeMode == "MOVE") {
+                                        dragPoint = change.position
+                                    } else if (
+                                        activeMode == "PAN" && startZone != null && startApp != null
+                                    ) {
+                                        val cur = panTransform ?: continue
+                                        val sizeObj =
+                                            startZone.sizes.find { it.id == startApp.zoneSizeId }
+                                                ?: startZone.defaultSize
+                                        val next =
+                                            ImageTransformGeometry.moveBy(
+                                                cur,
+                                                dxMm = delta.x / scale,
+                                                dyMm = delta.y / scale,
+                                                zone = startZone,
+                                                size = sizeObj,
+                                            )
+                                        panTransform = next
+                                        liveTransform = next
+                                    }
+                                }
+                            }
                         }
                     else Modifier,
                 )
@@ -218,7 +349,7 @@ internal fun DesignBoard(
                     drawCircle(accent.copy(alpha = .4f), 12.dp.toPx(), dragPoint)
             }
 
-            // Clickable zone targets and empty zone numbers
+            // Accessible zone markers & empty zone numbers
             zones.forEachIndexed { index, zone ->
                 val zx = width * (zone.x / dimensions.width).toFloat()
                 val zy = height * (zone.y / dimensions.height).toFloat()
@@ -231,11 +362,13 @@ internal fun DesignBoard(
                         .height(zh)
                         .then(
                             if (interactive)
-                                Modifier.clickable(
-                                    enabled = !state.busy,
-                                    role = Role.RadioButton,
-                                    onClick = { onZone(zone.id) },
-                                )
+                                Modifier.semantics {
+                                    role = Role.RadioButton
+                                    onClick {
+                                        if (!state.busy) onZone(zone.id)
+                                        true
+                                    }
+                                }
                             else Modifier,
                         ),
                     contentAlignment = Alignment.Center,
@@ -287,48 +420,7 @@ internal fun DesignBoard(
                     Modifier.offset(leftDp, topDp)
                         .width(imgWidthDp)
                         .height(imgHeightDp)
-                        .graphicsLayer { rotationZ = effectiveTransform.rotation.toFloat() }
-                        .then(
-                            if (isSelected && state.editable) {
-                                Modifier.pointerInput(
-                                    zone.id,
-                                    app,
-                                    geometry,
-                                    scale,
-                                    state.editable,
-                                ) {
-                                    var activeTransform = effectiveTransform
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            activeTransform = liveTransform ?: effectiveTransform
-                                        },
-                                        onDragEnd = {
-                                            liveTransform?.let(currentCommit)
-                                            liveTransform = null
-                                        },
-                                        onDragCancel = { liveTransform = null },
-                                    ) { change, dragAmount ->
-                                        change.consume()
-                                        // Convert local rotated dragAmount into board axes.
-                                        val rad = Math.toRadians(activeTransform.rotation)
-                                        val cosA = cos(rad)
-                                        val sinA = sin(rad)
-                                        val boardDxPx = dragAmount.x * cosA - dragAmount.y * sinA
-                                        val boardDyPx = dragAmount.x * sinA + dragAmount.y * cosA
-                                        val next =
-                                            ImageTransformGeometry.moveBy(
-                                                activeTransform,
-                                                dxMm = boardDxPx / scale,
-                                                dyMm = boardDyPx / scale,
-                                                zone = zone,
-                                                size = sizeObj,
-                                            )
-                                        activeTransform = next
-                                        liveTransform = next
-                                    }
-                                }
-                            } else Modifier,
-                        ),
+                        .graphicsLayer { rotationZ = effectiveTransform.rotation.toFloat() },
                 ) {
                     DesignImage(
                         imageKey = sourceKey,

@@ -761,7 +761,10 @@ private fun Editor(
                                                 },
                                             shape = RoundedCornerShape(12.dp),
                                         ) {
-                                            Text("+", style = MaterialTheme.typography.titleMedium)
+                                            Text(
+                                                "＋",
+                                                style = MaterialTheme.typography.titleMedium,
+                                            )
                                         }
                                         OutlinedButton(
                                             onClick = { actions.rotateBy(15.0) },
