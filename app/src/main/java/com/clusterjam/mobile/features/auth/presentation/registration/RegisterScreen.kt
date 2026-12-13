@@ -81,7 +81,6 @@ fun RegisterScreen(
             stringResource(R.string.auth_password_label),
             enabled = !isLoading,
             password = true,
-            maxLength = AuthValidator.MAX_PASSWORD_LENGTH,
             hint = stringResource(R.string.auth_password_hint),
             error =
                 fieldMessage(error, AuthFieldKind.Password)
@@ -93,7 +92,6 @@ fun RegisterScreen(
             stringResource(R.string.auth_confirm_password_label),
             enabled = !isLoading,
             password = true,
-            maxLength = AuthValidator.MAX_PASSWORD_LENGTH,
             error = if (mismatch) stringResource(R.string.auth_password_mismatch) else null,
             onDone = submit,
         )

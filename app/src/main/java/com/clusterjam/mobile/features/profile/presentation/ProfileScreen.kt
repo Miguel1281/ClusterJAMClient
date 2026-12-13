@@ -203,11 +203,6 @@ private fun ProfileContact(state: ProfileUiState) {
                                 stringResource(R.string.profile_contact_email),
                                 profile.contactEmail,
                             )
-                            Text(
-                                stringResource(R.string.profile_contact_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 }

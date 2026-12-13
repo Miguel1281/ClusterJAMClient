@@ -232,11 +232,7 @@ fun AuthMessage.fieldKind(): AuthFieldKind? =
         R.string.auth_validation_email -> AuthFieldKind.Email
         R.string.auth_error_weak_password,
         R.string.auth_validation_password_required,
-        R.string.auth_validation_password_short,
-        R.string.auth_validation_password_long,
-        R.string.auth_validation_password_case,
-        R.string.auth_validation_password_digit,
-        R.string.auth_validation_password_special -> AuthFieldKind.Password
+        R.string.auth_validation_password_short -> AuthFieldKind.Password
         R.string.auth_error_confirmation_code,
         R.string.auth_error_recovery_code,
         R.string.auth_validation_code -> AuthFieldKind.Code
