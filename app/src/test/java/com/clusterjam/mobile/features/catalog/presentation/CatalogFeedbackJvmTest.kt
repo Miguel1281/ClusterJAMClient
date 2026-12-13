@@ -13,6 +13,7 @@ import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailS
 import com.clusterjam.mobile.features.catalog.presentation.detail.ProductDetailUiState
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListStatus
 import com.clusterjam.mobile.features.catalog.presentation.list.CatalogListUiState
+import com.clusterjam.mobile.testutils.pullToRefresh
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -36,7 +37,7 @@ class CatalogFeedbackJvmTest {
             }
         }
         node(R.string.auth_error_unexpected).assertExists()
-        node(R.string.auth_retry).performClick()
+        compose.pullToRefresh()
         compose.runOnIdle {
             assertEquals(1, refreshes)
             state = state.copy(error = AuthMessage(R.string.auth_error_network))
@@ -54,11 +55,7 @@ class CatalogFeedbackJvmTest {
             assertEquals(1, retries)
             state = state.copy(cursorExpiredOnLoadMore = true)
         }
-        compose
-            .onAllNodesWithText(compose.activity.getString(R.string.catalog_refresh))
-            .onLast()
-            .performScrollTo()
-            .performClick()
+        compose.pullToRefresh()
         compose.runOnIdle { assertEquals(2, refreshes) }
     }
 
@@ -127,7 +124,7 @@ class CatalogFeedbackJvmTest {
             state = state.copy(status = ProductDetailStatus.ERROR)
         }
         node(R.string.auth_error_unexpected).assertExists()
-        node(R.string.auth_retry).performClick()
+        compose.pullToRefresh()
         compose.runOnIdle {
             assertEquals(1, retries)
             state = state.copy(error = AuthMessage(R.string.auth_error_network))

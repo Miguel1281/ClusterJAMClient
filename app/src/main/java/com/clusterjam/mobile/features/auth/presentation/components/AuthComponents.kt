@@ -27,7 +27,6 @@ import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.*
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
 import com.clusterjam.mobile.core.validation.TextInputRules
-import com.clusterjam.mobile.features.auth.domain.validation.AuthValidator
 import com.clusterjam.mobile.features.auth.presentation.AuthMessage
 import kotlinx.coroutines.delay
 
@@ -137,7 +136,6 @@ fun AuthField(
     acceptsInput: (String) -> Boolean = { true },
 ) {
     var visible by remember { mutableStateOf(false) }
-    var limitReached by remember(value) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val bringIntoView = remember { BringIntoViewRequester() }
@@ -152,9 +150,9 @@ fun AuthField(
         value = value,
         onValueChange = { incoming ->
             val candidate = if (digitsOnly) TextInputRules.digits(incoming) else incoming
-            limitReached =
-                maxLength != null && !TextInputRules.withinLimit(value, candidate, maxLength)
-            if (!limitReached && acceptsInput(candidate)) onValueChange(candidate)
+            val withinLimit =
+                maxLength == null || TextInputRules.withinLimit(value, candidate, maxLength)
+            if (withinLimit && acceptsInput(candidate)) onValueChange(candidate)
         },
         label = { Text(label) },
         leadingIcon =
@@ -173,28 +171,10 @@ fun AuthField(
             } else null,
         enabled = enabled,
         singleLine = true,
-        isError = error != null || limitReached,
+        isError = error != null,
         supportingText =
-            if (error != null || hint != null || maxLength != null) {
-                {
-                    Column {
-                        when {
-                            limitReached ->
-                                Text(stringResource(R.string.input_max_length, maxLength ?: 0))
-                            error != null -> Text(error)
-                            hint != null -> Text(hint)
-                        }
-                        maxLength?.let {
-                            Text(
-                                stringResource(
-                                    R.string.input_character_count,
-                                    TextInputRules.length(value),
-                                    it,
-                                ),
-                            )
-                        }
-                    }
-                }
+            if (error != null || hint != null) {
+                { Text(error ?: hint.orEmpty()) }
             } else null,
         visualTransformation =
             if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
@@ -236,34 +216,6 @@ fun AuthField(
         colors = jamFieldColors(),
         modifier = Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView),
     )
-}
-
-@Composable
-fun PasswordRequirements(password: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.ExtraSmall)) {
-        val requirements =
-            listOf(
-                R.string.auth_password_length_rule to
-                    (TextInputRules.length(password) in
-                        AuthValidator.MIN_PASSWORD_LENGTH..AuthValidator.MAX_PASSWORD_LENGTH),
-                R.string.auth_password_uppercase_rule to password.any(Char::isUpperCase),
-                R.string.auth_password_lowercase_rule to password.any(Char::isLowerCase),
-                R.string.auth_password_digit_rule to AuthValidator.hasDigit(password),
-                R.string.auth_password_special_rule to AuthValidator.hasSpecialCharacter(password),
-            )
-        for ((label, met) in requirements) {
-            Text(
-                stringResource(
-                    if (met) R.string.input_requirement_met else R.string.input_requirement_pending,
-                    stringResource(label),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color =
-                    if (met) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 }
 
 enum class AuthFieldKind {

@@ -102,7 +102,7 @@ fun PasswordRecoveryScreen(
                 onCodeChange,
                 stringResource(R.string.auth_recovery_code),
                 enabled = !state.isBusy,
-                keyboardType = KeyboardType.NumberPassword,
+                keyboardType = KeyboardType.Number,
                 maxLength = 6,
                 digitsOnly = true,
                 error =
@@ -123,7 +123,6 @@ fun PasswordRecoveryScreen(
                     fieldMessage(state.error, AuthFieldKind.Password)
                         ?: passwordError?.let { stringResource(AuthMessageMapper.validation(it)) },
             )
-            PasswordRequirements(state.password)
             AuthField(
                 state.confirmation,
                 onConfirmationChange,

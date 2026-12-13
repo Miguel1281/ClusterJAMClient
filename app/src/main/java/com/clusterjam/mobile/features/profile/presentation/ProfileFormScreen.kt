@@ -10,6 +10,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
+import com.clusterjam.mobile.core.ui.components.RefreshableContent
 import com.clusterjam.mobile.core.validation.TextInputRules
 import com.clusterjam.mobile.features.auth.domain.validation.AuthValidator
 import com.clusterjam.mobile.features.auth.presentation.AuthMessage
@@ -43,105 +44,110 @@ fun ProfileFormScreen(
     }
     BackHandler { leave() }
     val remaining = rememberRetrySeconds(state.retryAtMillis)
-    AuthForm(
-        title =
-            stringResource(
-                if (state.mode == ProfileFormMode.ONBOARDING) R.string.profile_onboarding_title
-                else R.string.profile_edit_title,
-            ),
-        subtitle = stringResource(R.string.profile_form_subtitle),
-        feedbackKey = state.error ?: state.needsReview,
-        onBack = if (onBack != null) ::leave else null,
-        backEnabled = !state.isBusy && !state.saved,
-        action = {
-            PrimaryButton(
-                stringResource(
-                    when {
-                        canContinue -> R.string.profile_continue
-                        state.isSaving || state.saved -> R.string.profile_saving
-                        else -> R.string.profile_save
-                    },
-                ),
-                onClick = if (canContinue) onContinue else onSave,
-                enabled = canContinue || (state.canSave && remaining == 0L),
-                loading = state.isSaving,
-            )
-        },
-        feedback = {
-            val pendingNotice =
-                state.error?.takeIf { it.resourceId == R.string.profile_saved_pending }
-            AuthFeedback(
-                error = state.error.takeUnless { pendingNotice != null },
-                notice = if (canContinue) AuthMessage(R.string.profile_saved) else pendingNotice,
-                noticeTone = if (canContinue) FeedbackTone.Success else FeedbackTone.Info,
-                remainingSeconds = remaining,
-            )
-            if (state.needsReload && !state.isLoading)
-                TextButton(onClick = onReload, enabled = !state.isBusy && remaining == 0L) {
-                    Text(stringResource(R.string.profile_reload))
-                }
-            if (state.needsReview) {
-                Text(stringResource(R.string.profile_review_required))
-                state.snapshot?.profile?.let {
-                    Text(
-                        stringResource(
-                            R.string.profile_server_values,
-                            it.fullName.orEmpty(),
-                            it.phone.orEmpty(),
-                            it.contactEmail.orEmpty(),
-                        ),
-                    )
-                }
-                TextButton(onClick = onKeepDraft, enabled = !state.isBusy) {
-                    Text(stringResource(R.string.profile_keep_draft))
-                }
-                TextButton(onClick = onUseServer, enabled = !state.isBusy) {
-                    Text(stringResource(R.string.profile_use_server))
-                }
-            }
-        },
+    RefreshableContent(
+        isRefreshing = state.isLoading,
+        onRefresh = onReload,
+        enabled = !state.isBusy && !state.saved && remaining == 0L,
     ) {
-        if (state.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        val enabled = state.isOpen && !state.isBusy && !state.saved
-        AuthField(
-            state.fullName,
-            onNameChange,
-            stringResource(R.string.profile_full_name),
-            enabled = enabled,
-            maxLength = ProfileValidator.MAX_NAME_LENGTH,
-            acceptsInput = TextInputRules::allowsName,
-            error =
-                if (state.validationError == ProfileValidationError.INVALID_NAME)
-                    stringResource(R.string.profile_validation_name)
-                else null,
-        )
-        AuthField(
-            state.phone,
-            onPhoneChange,
-            stringResource(R.string.profile_phone),
-            enabled = enabled,
-            keyboardType = KeyboardType.Number,
-            maxLength = ProfileValidator.PHONE_LENGTH,
-            acceptsInput = ProfileValidator::isPhoneInput,
-            error =
-                if (state.validationError == ProfileValidationError.INVALID_PHONE)
-                    stringResource(R.string.profile_validation_phone)
-                else null,
-        )
-        AuthField(
-            state.contactEmail,
-            onEmailChange,
-            stringResource(R.string.profile_contact_email),
-            enabled = enabled,
-            keyboardType = KeyboardType.Email,
-            maxLength = AuthValidator.MAX_EMAIL_LENGTH,
-            hint = stringResource(R.string.profile_contact_hint),
-            error =
-                if (state.validationError == ProfileValidationError.INVALID_CONTACT_EMAIL)
-                    stringResource(R.string.auth_validation_email)
-                else null,
-            onDone = { if (state.canSave && remaining == 0L) onSave() },
-        )
+        AuthForm(
+            title =
+                stringResource(
+                    if (state.mode == ProfileFormMode.ONBOARDING) R.string.profile_onboarding_title
+                    else R.string.profile_edit_title,
+                ),
+            subtitle = stringResource(R.string.profile_form_subtitle),
+            feedbackKey = state.error ?: state.needsReview,
+            onBack = if (onBack != null) ::leave else null,
+            backEnabled = !state.isBusy && !state.saved,
+            action = {
+                PrimaryButton(
+                    stringResource(
+                        when {
+                            canContinue -> R.string.profile_continue
+                            state.isSaving || state.saved -> R.string.profile_saving
+                            else -> R.string.profile_save
+                        },
+                    ),
+                    onClick = if (canContinue) onContinue else onSave,
+                    enabled = canContinue || (state.canSave && remaining == 0L),
+                    loading = state.isSaving,
+                )
+            },
+            feedback = {
+                val pendingNotice =
+                    state.error?.takeIf { it.resourceId == R.string.profile_saved_pending }
+                AuthFeedback(
+                    error = state.error.takeUnless { pendingNotice != null },
+                    notice =
+                        if (canContinue) AuthMessage(R.string.profile_saved) else pendingNotice,
+                    noticeTone = if (canContinue) FeedbackTone.Success else FeedbackTone.Info,
+                    remainingSeconds = remaining,
+                )
+
+                if (state.needsReview) {
+                    Text(stringResource(R.string.profile_review_required))
+                    state.snapshot?.profile?.let {
+                        Text(
+                            stringResource(
+                                R.string.profile_server_values,
+                                it.fullName.orEmpty(),
+                                it.phone.orEmpty(),
+                                it.contactEmail.orEmpty(),
+                            ),
+                        )
+                    }
+                    TextButton(onClick = onKeepDraft, enabled = !state.isBusy) {
+                        Text(stringResource(R.string.profile_keep_draft))
+                    }
+                    TextButton(onClick = onUseServer, enabled = !state.isBusy) {
+                        Text(stringResource(R.string.profile_use_server))
+                    }
+                }
+            },
+        ) {
+            if (state.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val enabled = state.isOpen && !state.isBusy && !state.saved
+            AuthField(
+                state.fullName,
+                onNameChange,
+                stringResource(R.string.profile_full_name),
+                enabled = enabled,
+                maxLength = ProfileValidator.MAX_NAME_LENGTH,
+                acceptsInput = TextInputRules::allowsName,
+                error =
+                    if (state.validationError == ProfileValidationError.INVALID_NAME)
+                        stringResource(R.string.profile_validation_name)
+                    else null,
+            )
+            AuthField(
+                state.phone,
+                onPhoneChange,
+                stringResource(R.string.profile_phone),
+                enabled = enabled,
+                keyboardType = KeyboardType.Number,
+                maxLength = ProfileValidator.PHONE_LENGTH,
+                digitsOnly = true,
+                acceptsInput = ProfileValidator::isPhoneInput,
+                error =
+                    if (state.validationError == ProfileValidationError.INVALID_PHONE)
+                        stringResource(R.string.profile_validation_phone)
+                    else null,
+            )
+            AuthField(
+                state.contactEmail,
+                onEmailChange,
+                stringResource(R.string.profile_contact_email),
+                enabled = enabled,
+                keyboardType = KeyboardType.Email,
+                maxLength = AuthValidator.MAX_EMAIL_LENGTH,
+                hint = stringResource(R.string.profile_contact_hint),
+                error =
+                    if (state.validationError == ProfileValidationError.INVALID_CONTACT_EMAIL)
+                        stringResource(R.string.auth_validation_email)
+                    else null,
+                onDone = { if (state.canSave && remaining == 0L) onSave() },
+            )
+        }
     }
     if (discard)
         AlertDialog(

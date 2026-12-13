@@ -20,6 +20,7 @@ import coil.ImageLoader
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.BackNavigationButton
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
+import com.clusterjam.mobile.core.ui.components.RefreshableContent
 import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
 import com.clusterjam.mobile.features.personalization.domain.*
@@ -79,7 +80,16 @@ fun PersonalizationScreen(
             )
         }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    RefreshableContent(
+        Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+        isRefreshing = state.loading,
+        onRefresh = actions.reload,
+        enabled =
+            !state.busy &&
+                !state.loading &&
+                (!state.editor || (state.error != null && !state.uncertain)),
+    ) {
         Column(Modifier.widthIn(max = 700.dp).fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -132,6 +142,7 @@ fun PersonalizationScreen(
 @Composable
 private fun Library(state: PersonalizationUiState, actions: DesignActions, images: DesignImages) {
     LazyColumn(
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -153,7 +164,6 @@ private fun Library(state: PersonalizationUiState, actions: DesignActions, image
                 Text(stringResource(R.string.design_start))
             }
         }
-        if (state.error != null && !state.uncertain) item { RetryDesignButton(state, actions) }
         if (state.designs.isEmpty() && state.error == null)
             item {
                 Surface(
@@ -287,7 +297,6 @@ private fun Editor(
                 Spacer(Modifier.height(6.dp))
                 Muted(stringResource(R.string.design_intro))
             }
-            if (state.error != null && !state.uncertain) item { RetryDesignButton(state, actions) }
             if (state.template != null) {
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -754,17 +763,6 @@ private fun DesignFeedback(state: PersonalizationUiState) {
                 else -> FeedbackTone.Info
             },
     )
-}
-
-@Composable
-private fun RetryDesignButton(state: PersonalizationUiState, actions: DesignActions) {
-    TextButton(onClick = actions.reload, enabled = !state.busy) {
-        Text(
-            stringResource(
-                if (state.conflict) R.string.design_load_current else R.string.design_retry,
-            ),
-        )
-    }
 }
 
 @Composable

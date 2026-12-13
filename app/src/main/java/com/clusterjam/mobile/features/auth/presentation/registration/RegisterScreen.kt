@@ -87,7 +87,6 @@ fun RegisterScreen(
                 fieldMessage(error, AuthFieldKind.Password)
                     ?: passwordError?.let { stringResource(AuthMessageMapper.validation(it)) },
         )
-        PasswordRequirements(password)
         AuthField(
             confirmation,
             { confirmation = it },

@@ -48,7 +48,7 @@ class ProfileFormJvmTest {
         }
         val phone = node(R.string.profile_phone)
         phone.performTextReplacement("55 12345678")
-        compose.runOnIdle { assertEquals("", acceptedPhone) }
+        compose.runOnIdle { assertEquals("5512345678", acceptedPhone) }
         phone.performTextReplacement("5512345678")
         compose.runOnIdle { assertEquals("5512345678", acceptedPhone) }
         val arrow = compose.onNodeWithContentDescription(label(R.string.nav_back))

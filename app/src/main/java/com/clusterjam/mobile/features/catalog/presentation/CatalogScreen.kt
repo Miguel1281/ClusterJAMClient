@@ -75,6 +75,7 @@ import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
 import com.clusterjam.mobile.core.ui.components.ProvideFeedbackHost
+import com.clusterjam.mobile.core.ui.components.RefreshableContent
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
 import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.components.jamFieldColors
@@ -152,7 +153,16 @@ fun CatalogScreen(
             }
     }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    RefreshableContent(
+        Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+        isRefreshing = state.isRefreshing || state.status == CatalogListStatus.LOADING,
+        onRefresh = onRefresh,
+        enabled =
+            !state.isRefreshing &&
+                state.status != CatalogListStatus.LOADING &&
+                !state.isLoadingMore,
+    ) {
         LazyVerticalGrid(
             state = gridState,
             columns =
@@ -202,18 +212,10 @@ fun CatalogScreen(
                                     }
                                 }
                             } else null,
-                        supportingText = {
-                            Column {
-                                state.searchError?.let { Text(it.resolve(context)) }
-                                Text(
-                                    stringResource(
-                                        R.string.input_character_count,
-                                        TextInputRules.length(state.searchQuery),
-                                        CatalogFilterValidator.MAX_NAME_LENGTH,
-                                    ),
-                                )
-                            }
-                        },
+                        supportingText =
+                            state.searchError?.let { message ->
+                                { Text(message.resolve(context)) }
+                            },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions =
                             KeyboardActions(
@@ -298,13 +300,6 @@ fun CatalogScreen(
                             stringResource(R.string.catalog_section_products),
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        TextButton(
-                            onClick = onRefresh,
-                            enabled =
-                                !state.isRefreshing && state.status != CatalogListStatus.LOADING,
-                        ) {
-                            Text(stringResource(R.string.catalog_refresh))
-                        }
                     }
                     if (state.isRefreshing) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -330,19 +325,12 @@ fun CatalogScreen(
                         }
                     }
                 }
-                CatalogListStatus.ERROR -> {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        PrimaryButton(
-                            text = stringResource(R.string.auth_retry),
-                            onClick = onRefresh,
-                        )
-                    }
-                }
+                CatalogListStatus.ERROR -> Unit
                 CatalogListStatus.EMPTY -> {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         CatalogEmptyCard(
                             filtered = state.hasActiveFilters,
-                            onAction = if (state.hasActiveFilters) onClearAllFilters else onRefresh,
+                            onAction = onClearAllFilters,
                         )
                     }
                 }
@@ -363,7 +351,6 @@ fun CatalogScreen(
                                 cursorExpired = state.cursorExpiredOnLoadMore,
                                 hasMore = state.hasMore,
                                 onLoadMore = onLoadMore,
-                                onRefresh = onRefresh,
                             )
                         }
                     }
@@ -508,17 +495,18 @@ private fun CatalogEmptyCard(filtered: Boolean, onAction: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(
-                onClick = onAction,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    stringResource(
-                        if (filtered) R.string.catalog_filters_clear else R.string.catalog_refresh,
-                    ),
-                )
-            }
+            if (filtered)
+                OutlinedButton(
+                    onClick = onAction,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.catalog_filters_clear,
+                        ),
+                    )
+                }
         }
     }
 }
@@ -530,7 +518,6 @@ private fun CatalogPaginationFooter(
     cursorExpired: Boolean,
     hasMore: Boolean,
     onLoadMore: () -> Unit,
-    onRefresh: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = JamSpacing.Small),
@@ -547,13 +534,14 @@ private fun CatalogPaginationFooter(
                 )
             }
             hasLoadMoreError ->
-                TextButton(onClick = if (cursorExpired) onRefresh else onLoadMore) {
-                    Text(
-                        stringResource(
-                            if (cursorExpired) R.string.catalog_refresh else R.string.auth_retry,
-                        ),
-                    )
-                }
+                if (!cursorExpired)
+                    TextButton(onClick = onLoadMore) {
+                        Text(
+                            stringResource(
+                                R.string.auth_retry,
+                            ),
+                        )
+                    }
             hasMore -> {
                 OutlinedButton(
                     onClick = onLoadMore,
@@ -714,9 +702,6 @@ private fun CatalogFiltersBottomSheet(
                                 label = {
                                     Text(stringResource(R.string.catalog_filters_price_min))
                                 },
-                                supportingText = {
-                                    Text(stringResource(R.string.catalog_price_input_hint))
-                                },
                                 prefix = { Text("$") },
                                 keyboardOptions =
                                     KeyboardOptions(
@@ -737,9 +722,6 @@ private fun CatalogFiltersBottomSheet(
                                 isError = maxInvalid || rangeInverted,
                                 label = {
                                     Text(stringResource(R.string.catalog_filters_price_max))
-                                },
-                                supportingText = {
-                                    Text(stringResource(R.string.catalog_price_input_hint))
                                 },
                                 prefix = { Text("$") },
                                 keyboardOptions =

@@ -10,6 +10,7 @@ import com.clusterjam.mobile.features.payments.domain.PaymentStatus
 import com.clusterjam.mobile.features.payments.domain.PaymentSummary
 import com.clusterjam.mobile.features.payments.presentation.PaymentScreen
 import com.clusterjam.mobile.features.payments.presentation.PaymentUiState
+import com.clusterjam.mobile.testutils.pullToRefresh
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -75,7 +76,7 @@ class PaymentFeedbackJvmTest {
         node(R.string.payment_error_unavailable).assertExists()
         compose.runOnIdle { state = state.copy(confirming = true) }
         node(R.string.payment_error_unavailable).assertDoesNotExist()
-        node(R.string.payment_refresh).performClick()
+        compose.pullToRefresh()
         compose.runOnIdle {
             assertEquals(1, refreshes)
             state =
@@ -86,7 +87,7 @@ class PaymentFeedbackJvmTest {
                 )
         }
         node(R.string.payment_sheet_failed).assertExists()
-        node(R.string.payment_retry).performClick()
+        compose.pullToRefresh()
         compose.runOnIdle { assertEquals(2, refreshes) }
     }
 

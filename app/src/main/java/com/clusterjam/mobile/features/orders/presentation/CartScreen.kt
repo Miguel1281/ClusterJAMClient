@@ -22,6 +22,7 @@ import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
+import com.clusterjam.mobile.core.ui.components.RefreshableContent
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
 import com.clusterjam.mobile.core.ui.components.StatusMessage
 import com.clusterjam.mobile.core.ui.components.TransientFeedback
@@ -100,9 +101,12 @@ fun CartScreen(
             },
     )
 
-    Box(
+    RefreshableContent(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
+        isRefreshing = state.loading || state.busy || state.loadingAddresses,
+        onRefresh = actions.refresh,
+        enabled = !state.busy && !state.loadingAddresses && !state.checkingOut,
     ) {
         Column(Modifier.widthIn(max = 700.dp).fillMaxSize()) {
             LazyColumn(
@@ -121,12 +125,6 @@ fun CartScreen(
                                 title = stringResource(R.string.cart_title),
                                 subtitle = stringResource(R.string.cart_subtitle),
                             )
-                        }
-                        TextButton(
-                            onClick = actions.refresh,
-                            enabled = !state.loading && !state.busy && !state.checkingOut,
-                        ) {
-                            Text(stringResource(R.string.orders_refresh))
                         }
                     }
                 }
@@ -498,11 +496,7 @@ private fun DeliverySection(state: CartUiState, actions: CartActions) {
                                 )
                             }
                         }
-                        state.addressesError -> {
-                            TextButton(onClick = actions.retryAddresses) {
-                                Text(stringResource(R.string.cart_addresses_retry))
-                            }
-                        }
+                        state.addressesError -> Unit
                         state.addresses.isEmpty() -> {
                             Text(
                                 stringResource(R.string.cart_addresses_empty),

@@ -39,15 +39,21 @@ fun AddressDetails(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(JamSpacing.ExtraSmall)) {
-        LabeledDetail(stringResource(R.string.address_recipient), recipient)
-        LabeledDetail(stringResource(R.string.address_street), street)
-        LabeledDetail(stringResource(R.string.address_exterior), exteriorNumber)
-        interiorNumber?.takeIf(String::isNotBlank)?.let {
-            LabeledDetail(stringResource(R.string.address_interior_label), it)
-        }
-        LabeledDetail(stringResource(R.string.address_neighborhood), neighborhood)
-        LabeledDetail(stringResource(R.string.address_municipality), municipality)
-        LabeledDetail(stringResource(R.string.address_state), state)
-        LabeledDetail(stringResource(R.string.address_postal), postalCode)
+        Text(recipient, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            listOfNotNull(
+                    street,
+                    exteriorNumber,
+                    interiorNumber?.takeIf(String::isNotBlank)?.let {
+                        stringResource(R.string.address_interior_compact, it)
+                    },
+                )
+                .joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            listOf(neighborhood, municipality, state, postalCode).joinToString(", "),
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }

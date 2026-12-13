@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
+import com.clusterjam.mobile.core.ui.components.RefreshableContent
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
 import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
@@ -34,7 +35,13 @@ fun ProfileScreen(
     onManageAddressesClick: (() -> Unit)? = null,
     onPersonalizationClick: (() -> Unit)? = null,
 ) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    RefreshableContent(
+        Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+        isRefreshing = state.isBusy,
+        onRefresh = onRefreshProfileClick,
+        enabled = !isLoading && !state.isBusy,
+    ) {
         Column(
             Modifier.widthIn(max = JamSpacing.FormWidth)
                 .fillMaxSize()
@@ -53,7 +60,7 @@ fun ProfileScreen(
                     )
                 }
             }
-            ProfileContact(state, onRefreshProfileClick, enabled = !isLoading)
+            ProfileContact(state)
             if (state.status == ProfileLoadStatus.READY && onManageAddressesClick != null) {
                 OutlinedButton(
                     onClick = onManageAddressesClick,
@@ -143,7 +150,7 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileContact(state: ProfileUiState, onRefresh: () -> Unit, enabled: Boolean) {
+private fun ProfileContact(state: ProfileUiState) {
     Column(verticalArrangement = Arrangement.spacedBy(JamSpacing.Medium)) {
         Text(
             stringResource(R.string.profile_contact_title),
@@ -204,14 +211,6 @@ private fun ProfileContact(state: ProfileUiState, onRefresh: () -> Unit, enabled
                         }
                     }
                 }
-        }
-        TextButton(onClick = onRefresh, enabled = enabled && !state.isBusy) {
-            Text(
-                stringResource(
-                    if (state.status == ProfileLoadStatus.READY) R.string.profile_refresh
-                    else R.string.auth_retry,
-                ),
-            )
         }
     }
 }

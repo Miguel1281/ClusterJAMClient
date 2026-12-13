@@ -12,6 +12,7 @@ import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.features.personalization.domain.*
 import com.clusterjam.mobile.features.personalization.presentation.*
+import com.clusterjam.mobile.testutils.pullToRefresh
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -320,13 +321,13 @@ class PersonalizationScreenJvmTest {
         for ((reason, message) in messages) {
             compose.runOnIdle { state = PersonalizationUiState(error = reason) }
             compose.onNodeWithText(label(message)).assertExists()
-            click(R.string.design_retry)
+            compose.pullToRefresh()
         }
         assertEquals(messages.size, retries)
         compose.runOnIdle {
             state = editor.copy(error = PersonalizationFailureReason.CONFLICT, conflict = true)
         }
-        click(R.string.design_load_current)
+        compose.pullToRefresh()
         assertEquals(messages.size + 1, retries)
         for ((notice, message) in
             mapOf(

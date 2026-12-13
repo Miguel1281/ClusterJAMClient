@@ -55,6 +55,7 @@ import com.clusterjam.mobile.core.ui.components.BackNavigationButton
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
+import com.clusterjam.mobile.core.ui.components.RefreshableContent
 import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.core.ui.theme.JamColors
@@ -93,7 +94,13 @@ fun ProductDetailScreen(
             state.error?.resolve(context) ?: stringResource(R.string.auth_error_unexpected)
         else state.loadMoreError?.resolve(context)
     TransientFeedback(feedback, tone = FeedbackTone.Error)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    RefreshableContent(
+        Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+        isRefreshing = state.status == ProductDetailStatus.LOADING,
+        onRefresh = onRetry,
+        enabled = state.status != ProductDetailStatus.LOADING && !state.isLoadingMoreVariants,
+    ) {
         Column(
             Modifier.widthIn(max = JamSpacing.ContentWidth).fillMaxSize(),
         ) {
@@ -154,12 +161,7 @@ fun ProductDetailScreen(
                             .verticalScroll(rememberScrollState())
                             .padding(JamSpacing.Page),
                         verticalArrangement = Arrangement.spacedBy(JamSpacing.Large),
-                    ) {
-                        PrimaryButton(
-                            text = stringResource(R.string.auth_retry),
-                            onClick = onRetry,
-                        )
-                    }
+                    ) {}
                 }
                 ProductDetailStatus.CONTENT -> {
                     DetailContent(

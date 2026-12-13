@@ -92,7 +92,7 @@ fun EmailConfirmationScreen(
             onCodeChange,
             stringResource(R.string.auth_confirmation_code),
             enabled = !state.isBusy,
-            keyboardType = KeyboardType.NumberPassword,
+            keyboardType = KeyboardType.Number,
             maxLength = 6,
             digitsOnly = true,
             error =
