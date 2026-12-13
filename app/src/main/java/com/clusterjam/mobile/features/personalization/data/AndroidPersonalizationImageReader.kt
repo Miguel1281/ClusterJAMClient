@@ -2,8 +2,10 @@ package com.clusterjam.mobile.features.personalization.data
 
 import android.content.ContentResolver
 import android.graphics.BitmapFactory
+import android.media.ExifInterface
 import androidx.core.net.toUri
 import com.clusterjam.mobile.features.personalization.domain.*
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +38,29 @@ class AndroidPersonalizationImageReader(private val resolver: ContentResolver) :
                         bounds.outHeight in 1..8192 &&
                         bounds.outWidth.toLong() * bounds.outHeight <= 16_000_000L,
                 )
-                Result.success(UploadImage(bytes, bounds.outMimeType))
+                val swapped =
+                    try {
+                        val orientation =
+                            ExifInterface(ByteArrayInputStream(bytes))
+                                .getAttributeInt(
+                                    ExifInterface.TAG_ORIENTATION,
+                                    ExifInterface.ORIENTATION_NORMAL,
+                                )
+                        orientation in
+                            setOf(
+                                ExifInterface.ORIENTATION_ROTATE_90,
+                                ExifInterface.ORIENTATION_ROTATE_270,
+                                ExifInterface.ORIENTATION_TRANSPOSE,
+                                ExifInterface.ORIENTATION_TRANSVERSE,
+                            )
+                    } catch (_: Exception) {
+                        false
+                    }
+                val orientedWidth = if (swapped) bounds.outHeight else bounds.outWidth
+                val orientedHeight = if (swapped) bounds.outWidth else bounds.outHeight
+                Result.success(
+                    UploadImage(bytes, bounds.outMimeType, orientedWidth, orientedHeight),
+                )
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {

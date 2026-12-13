@@ -28,11 +28,13 @@ internal fun DesignImage(
     loader: ImageLoader?,
     resolve: suspend () -> Result<SignedDesignImage>,
     modifier: Modifier = Modifier,
+    onIntrinsicSize: ((Int, Int) -> Unit)? = null,
 ) {
     var link by remember(imageKey) { mutableStateOf<SignedDesignImage?>(null) }
     var unavailable by remember(imageKey) { mutableStateOf(false) }
     var retry by remember(imageKey) { mutableIntStateOf(0) }
     val resolver by rememberUpdatedState(resolve)
+    val sizeCallback by rememberUpdatedState(onIntrinsicSize)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(imageKey, retry, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -68,6 +70,12 @@ internal fun DesignImage(
                 contentDescription = description,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
+                onSuccess = { result ->
+                    val drawable = result.result.drawable
+                    if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                        sizeCallback?.invoke(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                    }
+                },
                 onError = { if (retry == 0) retry++ else unavailable = true },
             )
         } else

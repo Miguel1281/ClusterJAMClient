@@ -22,6 +22,7 @@ internal class DesignRepositoryFake : PersonalizationRepository {
         Result.success(DesignRevision(document, Designs.etag))
     }
     var readTemplate: suspend (String) -> Result<DesignTemplate> = { Result.success(templateValue) }
+    var readTemplateOptions: (suspend (String, Int) -> Result<List<DesignTemplate>>)? = null
     var write: suspend (DesignContent) -> Result<DesignRevision> = { content ->
         document =
             document.copy(version = document.version + 1, applications = content.applications)
@@ -47,6 +48,12 @@ internal class DesignRepositoryFake : PersonalizationRepository {
         Result.success(DesignAnalysis(document.id, document.version, 1000, listOf("SUFFICIENT")))
     }
     val imageRequests = mutableListOf<String>()
+
+    override suspend fun templateOptions(
+        productId: String,
+        sizeId: Int,
+    ): Result<List<DesignTemplate>> =
+        readTemplateOptions?.invoke(productId, sizeId) ?: super.templateOptions(productId, sizeId)
 
     override suspend fun templates(productId: String, sizeId: Int, cursor: String?) =
         templatePage(cursor)

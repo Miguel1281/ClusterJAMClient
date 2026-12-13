@@ -132,8 +132,10 @@ class PersonalizationScreenJvmTest {
     }
 
     @Test
-    fun editorSelectsContractSizesUploadsRemovesAndSaves() {
-        var chosen = ""
+    fun editorAdjustsVisualSizePresetsUploadsRemovesAndSaves() {
+        var preset: TransformSizePreset? = null
+        var rotated = 0.0
+        var centered = false
         var uploaded = false
         var removed = false
         var saved = false
@@ -142,7 +144,9 @@ class PersonalizationScreenJvmTest {
         show(
             { editor.copy(printsCursor = "next") },
             DesignActions(
-                size = { chosen = it },
+                sizePreset = { preset = it },
+                rotateBy = { rotated = it },
+                center = { centered = true },
                 upload = { uploaded = true },
                 remove = { removed = true },
                 save = { saved = true },
@@ -151,11 +155,15 @@ class PersonalizationScreenJvmTest {
             ),
         )
         click(R.string.design_medium)
-        assertEquals(medium.id, chosen)
+        assertEquals(TransformSizePreset.MEDIUM, preset)
         click(R.string.design_large)
-        assertEquals(large.id, chosen)
+        assertEquals(TransformSizePreset.LARGE, preset)
         click(R.string.design_small)
-        assertEquals(Designs.sizeId, chosen)
+        assertEquals(TransformSizePreset.SMALL, preset)
+        click(R.string.design_rotate)
+        assertEquals(15.0, rotated, 0.001)
+        click(R.string.design_center)
+        assertTrue(centered)
         click(R.string.design_remove)
         assertTrue(removed)
         click(R.string.design_upload)
@@ -200,32 +208,56 @@ class PersonalizationScreenJvmTest {
     }
 
     @Test
-    fun templateControlsAreAvailableOnlyBeforeSelectingArtwork() {
+    fun templateChooserAndReviewStepDisplayFixedOptionsAndSummary() {
         var chosen = ""
-        var more = false
-        val headers =
-            listOf(
-                TemplateHeader(Designs.templateId, Designs.product, 1, 1),
-                TemplateHeader(Designs.fileId, Designs.product, 1, 2),
+        var entered = false
+        var backToEdit = false
+        val opt1 =
+            template.copy(
+                id = Designs.templateId,
+                presetCode = "template-1",
+                presetName = "Plantilla 1",
+            )
+        val opt2 =
+            template.copy(
+                id = Designs.fileId,
+                number = 2,
+                presetCode = "template-2",
+                presetName = "Plantilla 2",
             )
         var state by
             mutableStateOf(
                 editor.copy(
+                    step = EditorStep.CHOOSE_TEMPLATE,
+                    template = opt1,
+                    templateOptions = listOf(opt1, opt2),
                     selections = emptyList(),
-                    templates = headers,
-                    templatesCursor = "next",
-                    prints = emptyList(),
                 ),
             )
-        show({ state }, DesignActions(template = { chosen = it }, moreTemplates = { more = true }))
-        scroll("Plantilla 2")
-        compose.onNodeWithText("Plantilla 2").performClick()
+        show(
+            { state },
+            DesignActions(
+                template = { chosen = it },
+                enterEditor = { entered = true },
+                backFromReview = { backToEdit = true },
+            ),
+        )
+        compose.onNodeWithTag("templateOption_template-2").performClick()
         assertEquals(Designs.fileId, chosen)
-        click(R.string.design_more)
-        assertTrue(more)
-        compose.runOnIdle { state = state.copy(selections = listOf(Designs.selection)) }
-        scroll("Plantilla 2")
-        compose.onNodeWithText("Plantilla 2").assertIsNotEnabled()
+        compose.onNodeWithTag("confirmTemplateChoice").performClick()
+        assertTrue(entered)
+
+        compose.runOnIdle {
+            state =
+                editor.copy(
+                    step = EditorStep.REVIEW,
+                    template = opt1,
+                    templateOptions = listOf(opt1, opt2),
+                )
+        }
+        compose.onNodeWithText(label(R.string.design_review_ready_badge)).assertExists()
+        compose.onNodeWithText(label(R.string.design_review_continue_editing)).performClick()
+        assertTrue(backToEdit)
     }
 
     @Test
@@ -313,6 +345,12 @@ class PersonalizationScreenJvmTest {
                 PersonalizationFailureReason.SESSION to R.string.design_error_session,
                 PersonalizationFailureReason.NOT_FOUND to R.string.design_error_not_found,
                 PersonalizationFailureReason.INVALID_IMAGE to R.string.design_error_image,
+                PersonalizationFailureReason.INVALID_TRANSFORM to
+                    R.string.design_error_invalid_transform,
+                PersonalizationFailureReason.IMAGE_OUTSIDE_ZONE to
+                    R.string.design_error_outside_zone,
+                PersonalizationFailureReason.IMAGE_ASPECT_RATIO_MISMATCH to
+                    R.string.design_error_aspect_ratio,
                 PersonalizationFailureReason.INCOMPATIBLE to R.string.design_error_incompatible,
                 PersonalizationFailureReason.FROZEN to R.string.design_frozen_hint,
                 PersonalizationFailureReason.UNAVAILABLE to R.string.design_error_unavailable,

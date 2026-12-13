@@ -187,6 +187,7 @@ class PersonalizationApiContractTest {
                 base,
             )
         }
+        assertTrue(allowed("template-options", "GET"))
         assertTrue(allowed("template-versions", "GET"))
         assertTrue(allowed("template-versions/${Designs.templateId}", "GET"))
         assertTrue(allowed("prints", "GET"))
@@ -211,6 +212,7 @@ class PersonalizationApiContractTest {
         )
         listOf(
                 "unknown" to "GET",
+                "template-options" to "POST",
                 "template-versions" to "POST",
                 "template-versions/${Designs.templateId}" to "POST",
                 "template-versions/${Designs.templateId}/extra" to "GET",
@@ -244,5 +246,75 @@ class PersonalizationApiContractTest {
         assertFalse(allowed("", "GET"))
         assertFalse(allowed("designs/${Designs.designId}", host = "https://storage.example.com/"))
         assertFalse(allowed("designs/${Designs.designId}", "DELETE"))
+    }
+
+    @Test
+    fun templateOptionsTransformWireFormatAnd422CodesFollowFixedTemplateContract() = runBlocking {
+        MockWebServer().use { server ->
+            val repo = repo(server)
+            val option1 =
+                """{"id":"${Designs.templateId}","productId":"${Designs.product}","sizeId":1,"number":1,"active":true,"presetCode":"template-1","presetName":"Plantilla 1","presetRevision":1,"front":{"widthMm":"500","heightMm":"700"},"back":{"widthMm":"500","heightMm":"700"},"zones":[{"id":"${Designs.zoneId}","code":"front-lower","side":"FRONT","xMm":"100","yMm":"280","widthMm":"300","heightMm":"300","sizes":[{"id":"${Designs.sizeId}","label":"LARGE","widthMm":"300","heightMm":"300","surchargeCents":8000}]}]}"""
+            server.enqueue(response("[$option1]"))
+            val options = repo.templateOptions(Designs.product, 1).getOrThrow()
+            assertEquals(1, options.size)
+            assertEquals("Plantilla 1", options.single().presetName)
+            assertEquals("template-1", options.single().presetCode)
+            assertEquals(8000L, options.single().zones.single().defaultSize?.surchargeCents)
+            val optReq = server.takeRequest()
+            assertEquals("/api/v1/template-options", optReq.requestUrl?.encodedPath)
+            assertEquals(Designs.product, optReq.requestUrl?.queryParameter("productId"))
+            assertEquals("1", optReq.requestUrl?.queryParameter("sizeId"))
+
+            val transform =
+                ImageTransform(
+                    java.math.BigDecimal("250.000"),
+                    java.math.BigDecimal("430.000"),
+                    java.math.BigDecimal("120.000"),
+                    java.math.BigDecimal("120.000"),
+                    java.math.BigDecimal("12.000"),
+                )
+            val withTransform =
+                Designs.design
+                    .content()
+                    .copy(
+                        applications = listOf(Designs.selection.copy(transform = transform)),
+                    )
+            val returnedApps =
+                """[{"zoneId":"${Designs.zoneId}","zoneSizeId":"${Designs.sizeId}","printVersionId":"${Designs.printVersion}","transform":{"centerXmm":"250.000","centerYmm":"430.000","widthMm":"120.000","heightMm":"120.000","rotationDegrees":"12.000"}}]"""
+            server.enqueue(response(Designs.json(applications = returnedApps)))
+            val created = repo.create(withTransform).getOrThrow().design
+            assertEquals(transform, created.applications.single().transform)
+            val createBody =
+                JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+            val sentTransform =
+                createBody
+                    .getAsJsonArray("applications")[0]
+                    .asJsonObject
+                    .getAsJsonObject("transform")
+            assertEquals("250.000", sentTransform.get("centerXmm").asString)
+            assertEquals("430.000", sentTransform.get("centerYmm").asString)
+            assertEquals("120.000", sentTransform.get("widthMm").asString)
+            assertEquals("120.000", sentTransform.get("heightMm").asString)
+            assertEquals("12.000", sentTransform.get("rotationDegrees").asString)
+
+            for ((code, expected) in
+                mapOf(
+                    "INVALID_IMAGE_TRANSFORM" to PersonalizationFailureReason.INVALID_TRANSFORM,
+                    "IMAGE_OUTSIDE_ZONE" to PersonalizationFailureReason.IMAGE_OUTSIDE_ZONE,
+                    "IMAGE_ASPECT_RATIO_MISMATCH" to
+                        PersonalizationFailureReason.IMAGE_ASPECT_RATIO_MISMATCH,
+                )) {
+                server.enqueue(
+                    MockResponse()
+                        .setResponseCode(422)
+                        .setHeader("Content-Type", "application/problem+json")
+                        .setBody(
+                            """{"type":"about:blank","status":422,"title":"Unprocessable","code":"$code"}""",
+                        ),
+                )
+                val err = repo.create(withTransform).exceptionOrNull() as PersonalizationFailure
+                assertEquals(expected, err.reason)
+            }
+        }
     }
 }

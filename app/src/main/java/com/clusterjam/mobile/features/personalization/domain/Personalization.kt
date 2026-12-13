@@ -1,5 +1,7 @@
 package com.clusterjam.mobile.features.personalization.domain
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.UUID
 
 enum class DesignSide {
@@ -16,7 +18,51 @@ data class DesignPage<T>(val items: List<T>, val nextCursor: String? = null)
 
 data class Dimensions(val width: Double, val height: Double)
 
-data class ZoneSize(val id: String, val label: String, val widthMm: Double, val heightMm: Double)
+data class ImageGeometry(val widthPx: Int, val heightPx: Int) {
+    init {
+        require(widthPx > 0 && heightPx > 0)
+    }
+}
+
+data class ImageTransform(
+    val centerXmm: BigDecimal,
+    val centerYmm: BigDecimal,
+    val widthMm: BigDecimal,
+    val heightMm: BigDecimal,
+    val rotationDegrees: BigDecimal = BigDecimal.ZERO.setScale(3, RoundingMode.HALF_UP),
+) {
+    val centerX: Double
+        get() = centerXmm.toDouble()
+
+    val centerY: Double
+        get() = centerYmm.toDouble()
+
+    val width: Double
+        get() = widthMm.toDouble()
+
+    val height: Double
+        get() = heightMm.toDouble()
+
+    val rotation: Double
+        get() = rotationDegrees.toDouble()
+
+    fun normalized(): ImageTransform =
+        ImageTransform(
+            centerXmm = normalizeTransformDecimal(centerXmm),
+            centerYmm = normalizeTransformDecimal(centerYmm),
+            widthMm = normalizeTransformDecimal(widthMm),
+            heightMm = normalizeTransformDecimal(heightMm),
+            rotationDegrees = normalizeTransformDecimal(rotationDegrees),
+        )
+}
+
+data class ZoneSize(
+    val id: String,
+    val label: String,
+    val widthMm: Double,
+    val heightMm: Double,
+    val surchargeCents: Long? = null,
+)
 
 data class PrintZone(
     val id: String,
@@ -27,9 +73,19 @@ data class PrintZone(
     val width: Double,
     val height: Double,
     val sizes: List<ZoneSize>,
-)
+) {
+    val defaultSize: ZoneSize?
+        get() = sizes.firstOrNull()
+}
 
-data class TemplateHeader(val id: String, val productId: String, val sizeId: Int, val number: Int)
+data class TemplateHeader(
+    val id: String,
+    val productId: String,
+    val sizeId: Int,
+    val number: Int,
+    val presetCode: String? = null,
+    val presetName: String? = null,
+)
 
 data class DesignTemplate(
     val id: String,
@@ -40,8 +96,16 @@ data class DesignTemplate(
     val front: Dimensions,
     val back: Dimensions,
     val zones: List<PrintZone>,
+    val presetCode: String? = null,
+    val presetName: String? = null,
+    val presetRevision: Int? = null,
 ) {
     fun dimensions(side: DesignSide) = if (side == DesignSide.FRONT) front else back
+
+    fun displayName(): String = presetName?.takeIf(String::isNotBlank) ?: "Plantilla $number"
+
+    fun header(): TemplateHeader =
+        TemplateHeader(id, productId, sizeId, number, presetCode, presetName)
 }
 
 data class PrintArtwork(
@@ -49,14 +113,30 @@ data class PrintArtwork(
     val name: String,
     val versionId: String,
     val thumbnailId: String,
-)
+    val surchargeCents: Long = 0L,
+    val thumbnailWidthPx: Int? = null,
+    val thumbnailHeightPx: Int? = null,
+) {
+    fun geometry(): ImageGeometry? =
+        if (
+            thumbnailWidthPx != null &&
+                thumbnailHeightPx != null &&
+                thumbnailWidthPx > 0 &&
+                thumbnailHeightPx > 0
+        )
+            ImageGeometry(thumbnailWidthPx, thumbnailHeightPx)
+        else null
+}
 
 data class DesignSelection(
     val zoneId: String,
     val zoneSizeId: String,
     val fileId: String? = null,
     val printVersionId: String? = null,
-)
+    val transform: ImageTransform? = null,
+) {
+    fun normalized(): DesignSelection = copy(transform = transform?.normalized())
+}
 
 data class DesignContent(
     val variantId: String,
@@ -80,9 +160,17 @@ data class SavedDesign(
 
 data class DesignRevision(val design: SavedDesign, val etag: String)
 
-data class OriginalImage(val id: String, val ownerId: String, val width: Int, val height: Int)
+data class OriginalImage(val id: String, val ownerId: String, val width: Int, val height: Int) {
+    fun geometry(): ImageGeometry? =
+        if (width > 0 && height > 0) ImageGeometry(width, height) else null
+}
 
-class UploadImage(val bytes: ByteArray, val mimeType: String) {
+class UploadImage(
+    val bytes: ByteArray,
+    val mimeType: String,
+    val widthPx: Int? = null,
+    val heightPx: Int? = null,
+) {
     override fun toString() = "UploadImage(redacted)"
 }
 
@@ -98,11 +186,31 @@ data class DesignPreviews(
     val backId: String?,
 )
 
+data class AnalyzedApplication(
+    val zoneId: String,
+    val zoneSizeId: String,
+    val fileId: String?,
+    val printVersionId: String?,
+    val side: DesignSide,
+    val imageWidthPx: Int,
+    val imageHeightPx: Int,
+    val placement: ImageTransform,
+    val resolutionStatus: String,
+    val zoneSurchargeCents: Long,
+    val printSurchargeCents: Long,
+    val totalSurchargeCents: Long,
+) {
+    fun geometry(): ImageGeometry? =
+        if (imageWidthPx > 0 && imageHeightPx > 0) ImageGeometry(imageWidthPx, imageHeightPx)
+        else null
+}
+
 data class DesignAnalysis(
     val designId: String,
     val version: Int,
     val surchargeCents: Long,
     val resolutionStatuses: List<String>,
+    val applications: List<AnalyzedApplication> = emptyList(),
 )
 
 enum class PersonalizationFailureReason {
@@ -112,6 +220,9 @@ enum class PersonalizationFailureReason {
     CONFLICT,
     FROZEN,
     INCOMPATIBLE,
+    INVALID_TRANSFORM,
+    IMAGE_OUTSIDE_ZONE,
+    IMAGE_ASPECT_RATIO_MISMATCH,
     INVALID_IMAGE,
     INVALID_RESPONSE,
     UNAVAILABLE,
@@ -120,6 +231,22 @@ enum class PersonalizationFailureReason {
 class PersonalizationFailure(val reason: PersonalizationFailureReason) : Exception(reason.name)
 
 interface PersonalizationRepository {
+    suspend fun templateOptions(productId: String, sizeId: Int): Result<List<DesignTemplate>> {
+        val page =
+            templates(productId, sizeId).getOrElse {
+                return Result.failure(it)
+            }
+        val loaded = mutableListOf<DesignTemplate>()
+        for (header in page.items) {
+            val full =
+                template(header.id).getOrElse {
+                    return Result.failure(it)
+                }
+            loaded.add(full)
+        }
+        return Result.success(loaded)
+    }
+
     suspend fun templates(
         productId: String,
         sizeId: Int,
@@ -169,7 +296,8 @@ fun validDesignId(value: String): Boolean =
     }
 
 fun equivalentSelections(a: List<DesignSelection>, b: List<DesignSelection>): Boolean =
-    a.sortedBy { it.zoneId } == b.sortedBy { it.zoneId }
+    a.map(DesignSelection::normalized).sortedBy { it.zoneId } ==
+        b.map(DesignSelection::normalized).sortedBy { it.zoneId }
 
 data class PlacementBounds(val x: Double, val y: Double, val width: Double, val height: Double)
 
@@ -185,12 +313,26 @@ fun moveSelection(
     selections: List<DesignSelection>,
     from: String,
     to: PrintZone,
+    geometry: ImageGeometry? = null,
 ): List<DesignSelection>? {
     val original = selections.find { it.zoneId == from } ?: return null
     if (from == to.id) return selections
     if (selections.any { it.zoneId == to.id }) return null
     val size = to.sizes.firstOrNull() ?: return null
+    val nextTransform =
+        if (original.transform != null || geometry != null) {
+            val effectiveGeometry =
+                geometry ?: original.transform?.let { transformAspectGeometry(it) }
+            ImageTransformGeometry.initialTransform(
+                to,
+                size,
+                effectiveGeometry,
+                scalePreset = TransformSizePreset.MEDIUM,
+            )
+        } else null
     return selections.map {
-        if (it.zoneId == from) original.copy(zoneId = to.id, zoneSizeId = size.id) else it
+        if (it.zoneId == from)
+            original.copy(zoneId = to.id, zoneSizeId = size.id, transform = nextTransform)
+        else it
     }
 }

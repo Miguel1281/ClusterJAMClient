@@ -49,11 +49,23 @@ fun PersonalizationRoute(
         if (state.dirty || state.uncertain || state.busy || cartAdding) confirm = action
         else action()
     }
-    fun back() = guarded {
-        if (state.editor && state.openedFromLibrary) model.openLibrary()
-        else {
+    fun back() {
+        if (state.editor && state.step == EditorStep.REVIEW) {
+            model.backFromReview()
+            return
+        }
+        if (state.editor && state.step == EditorStep.CHOOSE_TEMPLATE) {
             model.close()
             onBack()
+            return
+        }
+        guarded {
+            if (state.editor && state.openedFromLibrary) model.openLibrary()
+            else if (model.backToTemplateChooser()) Unit
+            else {
+                model.close()
+                onBack()
+            }
         }
     }
     BackHandler(onBack = ::back)
@@ -69,11 +81,23 @@ fun PersonalizationRoute(
             open = model::openDesign,
             moreDesigns = model::loadMoreDesigns,
             template = model::selectTemplate,
+            confirmTemplateSwitch = model::confirmTemplateSwitch,
+            cancelTemplateSwitch = model::cancelTemplateSwitch,
+            enterEditor = model::enterEditor,
+            openReview = model::openReview,
+            backFromReview = model::backFromReview,
             moreTemplates = model::loadMoreTemplates,
             side = model::selectSide,
             zone = model::selectZone,
             move = model::move,
             size = model::chooseSize,
+            sizePreset = model::applySizePreset,
+            scaleBy = model::scaleSelectedBy,
+            moveBy = model::moveSelectedBy,
+            rotateBy = model::rotateSelectedBy,
+            center = model::centerSelected,
+            transformCommit = model::updateSelectedTransform,
+            reportGeometry = model::reportImageGeometry,
             print = model::choosePrint,
             morePrints = model::loadMorePrints,
             upload = onPickPhoto,

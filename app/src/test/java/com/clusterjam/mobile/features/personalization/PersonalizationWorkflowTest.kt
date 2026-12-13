@@ -105,17 +105,40 @@ class PersonalizationWorkflowTest {
     }
 
     @Test
-    fun templateAndPrintPaginationDeduplicateAndReportFailures() = runTest {
+    fun fixedTemplateOptionsAndPrintPaginationSupportSafeTemplateSwitching() = runTest {
         val repo = DesignRepositoryFake()
-        val header = TemplateHeader(Designs.templateId, Designs.product, 1, 1)
-        repo.templatePage = { Result.success(DesignPage(listOf(header), "templates-next")) }
+        val option1 =
+            Designs.template.copy(
+                id = Designs.templateId,
+                presetCode = "template-1",
+                presetName = "Plantilla 1",
+                presetRevision = 1,
+            )
+        val option2 =
+            Designs.template.copy(
+                id = Designs.fileId,
+                number = 2,
+                presetCode = "template-2",
+                presetName = "Plantilla 2",
+                presetRevision = 1,
+                zones =
+                    listOf(
+                        Designs.zone.copy(
+                            id = Designs.secondZone,
+                            code = "front-upper",
+                            sizes = listOf(Designs.small.copy(id = Designs.secondSize)),
+                        ),
+                    ),
+            )
+        repo.readTemplateOptions = { _, _ -> Result.success(listOf(option1, option2)) }
         repo.printPage = { Result.success(DesignPage(listOf(Designs.print), "prints-next")) }
         val vm = new(repo)
-        repo.templatePage = {
-            Result.success(DesignPage(listOf(header, header.copy(id = Designs.fileId, number = 2))))
-        }
-        vm.loadMoreTemplates()
-        assertEquals(2, vm.uiState.value.templates.size)
+        assertEquals(EditorStep.CHOOSE_TEMPLATE, vm.uiState.value.step)
+        assertEquals(2, vm.uiState.value.templateOptions.size)
+        vm.selectTemplate(option2.id)
+        assertEquals(option2.id, vm.uiState.value.template?.id)
+        vm.enterEditor()
+        assertEquals(EditorStep.EDIT, vm.uiState.value.step)
         repo.printPage = {
             Result.success(
                 DesignPage(
@@ -128,18 +151,75 @@ class PersonalizationWorkflowTest {
         }
         vm.loadMorePrints()
         assertEquals(2, vm.uiState.value.prints.size)
-        vm.selectTemplate(Designs.fileId)
-        assertEquals(Designs.templateId, vm.uiState.value.template?.id)
-        // Reopen a draft to receive cursors again and exercise transient errors.
-        repo.templatePage = { Result.success(DesignPage(listOf(header), "next")) }
+        // Switching template after placing artwork requires confirmation and clears old zone IDs.
+        vm.choosePrint(Designs.print)
+        assertEquals(1, vm.uiState.value.selections.size)
+        vm.selectTemplate(option1.id)
+        assertEquals(option1.id, vm.uiState.value.pendingTemplateSwitchId)
+        assertEquals(option2.id, vm.uiState.value.template?.id)
+        vm.confirmTemplateSwitch()
+        assertNull(vm.uiState.value.pendingTemplateSwitchId)
+        assertEquals(option1.id, vm.uiState.value.template?.id)
+        assertTrue(vm.uiState.value.selections.isEmpty())
+        // Reopen with error on print pagination
         repo.printPage = { Result.success(DesignPage(listOf(Designs.print), "next")) }
         vm.beginNew(Designs.product, Designs.variant, 1)
-        repo.templatePage = { failed(PersonalizationFailureReason.NETWORK) }
-        vm.loadMoreTemplates()
-        assertEquals(PersonalizationFailureReason.NETWORK, vm.uiState.value.error)
         repo.printPage = { failed(PersonalizationFailureReason.UNAVAILABLE) }
         vm.loadMorePrints()
         assertEquals(PersonalizationFailureReason.UNAVAILABLE, vm.uiState.value.error)
+        vm.onHidden()
+    }
+
+    @Test
+    fun transformEditsReviewStepAndSavedStatePreservePositionScaleAndRotation() = runTest {
+        val repo = DesignRepositoryFake()
+        val lower =
+            PrintZone(
+                id = Designs.zoneId,
+                code = "front-lower",
+                side = DesignSide.FRONT,
+                x = 100.0,
+                y = 280.0,
+                width = 300.0,
+                height = 300.0,
+                sizes = listOf(ZoneSize(Designs.sizeId, "LARGE", 300.0, 300.0, 8000L)),
+            )
+        val template =
+            Designs.template.copy(
+                presetCode = "template-1",
+                presetName = "Plantilla 1",
+                front = Dimensions(500.0, 700.0),
+                back = Dimensions(500.0, 700.0),
+                zones = listOf(lower),
+            )
+        repo.readTemplateOptions = { _, _ -> Result.success(listOf(template)) }
+        val squarePrint = Designs.print.copy(thumbnailWidthPx = 1000, thumbnailHeightPx = 1000)
+        repo.printPage = { Result.success(DesignPage(listOf(squarePrint))) }
+        val savedHandle = SavedStateHandle()
+        val vm = model(repo, state = savedHandle)
+        vm.beginNew(Designs.product, Designs.variant, 1)
+        vm.onVisible()
+        vm.choosePrint(squarePrint)
+        vm.applySizePreset(TransformSizePreset.SMALL)
+        vm.rotateSelectedBy(15.0)
+        vm.moveSelectedBy(10.0, -10.0)
+        val edited = vm.uiState.value.selectedApplication?.transform
+        assertNotNull(edited)
+        assertEquals(15.0, edited!!.rotation, 0.001)
+        assertEquals(Designs.sizeId, vm.uiState.value.selectedApplication?.zoneSizeId)
+        assertEquals(8000L, vm.uiState.value.zoneSurchargeSumCents)
+
+        vm.openReview()
+        assertEquals(EditorStep.REVIEW, vm.uiState.value.step)
+        vm.save()
+        assertEquals(1, repo.writes)
+        assertEquals(edited, repo.document.applications.single().transform)
+
+        // Restore from SavedStateHandle preserves transform values
+        val restored = model(repo, state = savedHandle)
+        restored.onVisible()
+        assertEquals(edited, restored.uiState.value.selectedApplication?.transform)
+        restored.onHidden()
         vm.onHidden()
     }
 

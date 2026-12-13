@@ -99,6 +99,7 @@ internal fun isProtectedPersonalizationRequest(request: Request, baseUrl: String
     val resource = path.firstOrNull() ?: return false
     if (path.size == 1)
         return when (resource) {
+            "template-options",
             "template-versions",
             "prints" -> method == "GET"
             "designs" -> method in setOf("GET", "POST")
