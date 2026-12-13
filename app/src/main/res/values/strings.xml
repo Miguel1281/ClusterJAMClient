@@ -241,4 +241,5 @@
     <string name="address_postal_retry">Volver a consultar CP</string>
     <string name="address_postal_choose">Selecciona tu colonia</string>
     <string name="address_postal_not_listed">Mi colonia no aparece en el catálogo</string>
+    <string name="refresh_content">Actualizar contenido</string>
 </resources>

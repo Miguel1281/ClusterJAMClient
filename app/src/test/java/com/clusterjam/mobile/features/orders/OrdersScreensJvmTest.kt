@@ -13,6 +13,7 @@ import com.clusterjam.mobile.features.orders.domain.*
 import com.clusterjam.mobile.features.orders.presentation.*
 import com.clusterjam.mobile.features.profile.domain.model.AddressFields
 import com.clusterjam.mobile.features.profile.domain.model.CustomerAddress
+import com.clusterjam.mobile.testutils.pullToRefresh
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -198,7 +199,6 @@ class OrdersScreensJvmTest {
         var selectedMode: DeliveryMode? = null
         var selectedAddr: String? = null
         var managedAddresses = false
-        var retriedAddresses = false
         var quoted = false
         var checkedOut = false
         var completedProfile = false
@@ -217,7 +217,6 @@ class OrdersScreensJvmTest {
                                 selectDeliveryMode = { selectedMode = it },
                                 selectAddress = { selectedAddr = it },
                                 manageAddresses = { managedAddresses = true },
-                                retryAddresses = { retriedAddresses = true },
                                 requestQuote = { quoted = true },
                                 confirmCheckout = { checkedOut = true },
                                 completeProfile = { completedProfile = true },
@@ -249,7 +248,7 @@ class OrdersScreensJvmTest {
                     notice = CartNotice.ITEM_ADDED,
                 )
         }
-        compose.onNodeWithText(str(R.string.orders_refresh)).performClick()
+        compose.pullToRefresh()
         assertTrue(refreshed)
         compose.onNodeWithText(str(R.string.cart_notice_added)).assertExists()
         compose.onNodeWithText("+").performClick()
@@ -283,11 +282,10 @@ class OrdersScreensJvmTest {
                     notice = CartNotice.ITEM_REMOVED,
                 )
         }
-        compose
-            .onNodeWithTag("cartList")
-            .performScrollToNode(hasText(str(R.string.cart_addresses_retry)))
-        compose.onNodeWithText(str(R.string.cart_addresses_retry)).performClick()
-        assertTrue(retriedAddresses)
+        compose.runOnIdle { refreshed = false }
+        compose.onNodeWithText(str(R.string.cart_addresses_retry)).assertDoesNotExist()
+        compose.pullToRefresh()
+        assertTrue(refreshed)
 
         compose.runOnIdle {
             state =
@@ -400,7 +398,7 @@ class OrdersScreensJvmTest {
         // Error state
         compose.runOnIdle { state = OrdersListUiState(error = OrdersFailureReason.NETWORK) }
         compose.onNodeWithText(str(R.string.orders_error_network)).assertExists()
-        compose.onAllNodesWithText(str(R.string.orders_refresh)).onFirst().performClick()
+        compose.pullToRefresh()
         assertTrue(refreshed)
 
         // Populated orders with productionPending badge, filters and loadMore
@@ -513,7 +511,7 @@ class OrdersScreensJvmTest {
                 )
         }
         compose.onNodeWithText(str(R.string.order_detail_reserving_title)).assertExists()
-        compose.onNodeWithText(str(R.string.order_detail_refresh)).performClick()
+        compose.pullToRefresh()
         assertTrue(refreshed)
 
         compose.runOnIdle {

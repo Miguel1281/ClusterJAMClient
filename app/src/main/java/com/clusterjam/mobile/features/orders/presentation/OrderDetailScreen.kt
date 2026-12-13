@@ -37,6 +37,7 @@ import com.clusterjam.mobile.core.ui.components.JamPanel
 import com.clusterjam.mobile.core.ui.components.LabeledDetail
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
 import com.clusterjam.mobile.core.ui.components.ProvideFeedbackHost
+import com.clusterjam.mobile.core.ui.components.RefreshableContent
 import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
@@ -72,9 +73,12 @@ fun OrderDetailScreen(
         tone = if (state.error != null) FeedbackTone.Error else FeedbackTone.Info,
     )
 
-    Box(
+    RefreshableContent(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
+        isRefreshing = state.loading || state.refreshing,
+        onRefresh = onRefresh,
+        enabled = !state.loading && !state.refreshing && !state.canceling,
     ) {
         Column(Modifier.widthIn(max = 700.dp).fillMaxSize()) {
             Row(
@@ -87,12 +91,6 @@ fun OrderDetailScreen(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
-                    onClick = onRefresh,
-                    enabled = !state.loading && !state.refreshing && !state.canceling,
-                ) {
-                    Text(stringResource(R.string.orders_refresh))
-                }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -131,7 +129,7 @@ fun OrderDetailScreen(
             }
 
             state.order?.let { order ->
-                if (order.canPay || order.canCancel || order.isTransitional) {
+                if (order.canPay || order.canCancel) {
                     Surface(shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surface) {
                         Column(
                             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
@@ -150,12 +148,6 @@ fun OrderDetailScreen(
                                     onClick = { onPay(order.paymentId) },
                                     enabled = !state.canceling,
                                     showArrow = true,
-                                )
-                            } else if (order.isTransitional) {
-                                PrimaryButton(
-                                    text = stringResource(R.string.order_detail_refresh),
-                                    onClick = onRefresh,
-                                    loading = state.refreshing,
                                 )
                             }
                             if (order.canCancel) {

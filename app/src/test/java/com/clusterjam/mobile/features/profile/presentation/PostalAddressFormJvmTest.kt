@@ -9,6 +9,7 @@ import com.clusterjam.mobile.core.ui.theme.ClusterJAMClientTheme
 import com.clusterjam.mobile.features.profile.domain.model.*
 import com.clusterjam.mobile.features.profile.domain.validation.AddressField
 import com.clusterjam.mobile.features.profile.presentation.addresses.*
+import com.clusterjam.mobile.testutils.pullToRefresh
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -165,7 +166,9 @@ class PostalAddressFormJvmTest {
     @Test
     fun postalFeedbackShowsOnlyLoadingAndFailuresAndKeepsRetryAction() {
         var state by
-            mutableStateOf(AddressUiState(stage = AddressStage.CREATE, postalActive = true))
+            mutableStateOf(
+                AddressUiState(stage = AddressStage.CREATE, postalActive = true, needsRead = false),
+            )
         var retries = 0
         compose.setContent {
             ClusterJAMClientTheme {
@@ -188,18 +191,18 @@ class PostalAddressFormJvmTest {
         field(R.string.address_postal_loading).assertExists()
         compose.runOnIdle { state = state.copy(postalStatus = PostalStatus.NOT_FOUND) }
         field(R.string.address_postal_not_found).assertExists()
-        field(R.string.address_postal_retry).performScrollTo().performClick()
+        compose.pullToRefresh()
         compose.runOnIdle {
             assertEquals(1, retries)
             state = state.copy(postalStatus = PostalStatus.MANUAL)
         }
         field(R.string.address_postal_manual).assertExists()
-        field(R.string.address_postal_retry).performScrollTo().performClick()
+        compose.pullToRefresh()
         compose.runOnIdle {
             assertEquals(2, retries)
             state = state.copy(isWriting = true)
         }
-        field(R.string.address_postal_retry).assertIsNotEnabled()
+        field(R.string.address_postal_retry).assertDoesNotExist()
     }
 
     private fun field(resource: Int) = compose.onNodeWithText(compose.activity.getString(resource))

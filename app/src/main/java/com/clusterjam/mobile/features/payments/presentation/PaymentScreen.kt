@@ -28,6 +28,7 @@ import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.BackNavigationButton
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
+import com.clusterjam.mobile.core.ui.components.RefreshableContent
 import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
@@ -84,9 +85,12 @@ fun PaymentScreen(
             status == PaymentStatus.FALLIDO -> R.string.payment_failed_body
             else -> R.string.payment_subtitle
         }
-    Box(
+    RefreshableContent(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
+        isRefreshing = state.loading || state.refreshing,
+        onRefresh = onRefresh,
+        enabled = !state.loading && !state.refreshing && !state.opening,
     ) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
             Row(
@@ -269,51 +273,31 @@ fun PaymentScreen(
                     }
                 }
             }
-            if (!state.loading && !terminal) {
+            if (!state.loading && pending && !state.confirming) {
                 Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        when {
-                            state.confirming && pending ->
-                                PrimaryButton(
-                                    stringResource(R.string.payment_refresh),
-                                    onRefresh,
-                                    loading = state.refreshing,
-                                )
-                            pending -> {
-                                PrimaryButton(
-                                    text =
-                                        if (state.opening) stringResource(R.string.payment_opening)
-                                        else
-                                            stringResource(
-                                                R.string.payment_pay,
-                                                MxnPriceFormatter.format(payment.amountCents),
-                                            ),
-                                    onClick = onPay,
-                                    enabled = state.canPay && stripeReady,
-                                    loading = state.opening || state.refreshing,
-                                    showArrow = !state.opening && !largeText,
-                                )
-                                if (state.unavailable)
-                                    TextButton(onClick = onRefresh, enabled = !state.refreshing) {
-                                        Text(stringResource(R.string.payment_refresh))
-                                    }
-                                if (!largeText)
-                                    Text(
-                                        stringResource(R.string.payment_security_hint),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = JamColors.Muted,
-                                    )
-                            }
-                            else ->
-                                PrimaryButton(
-                                    stringResource(R.string.payment_retry),
-                                    onRefresh,
-                                    loading = state.refreshing,
-                                )
-                        }
+                        PrimaryButton(
+                            text =
+                                if (state.opening) stringResource(R.string.payment_opening)
+                                else
+                                    stringResource(
+                                        R.string.payment_pay,
+                                        MxnPriceFormatter.format(payment.amountCents),
+                                    ),
+                            onClick = onPay,
+                            enabled = state.canPay && stripeReady,
+                            loading = state.opening || state.refreshing,
+                            showArrow = !state.opening && !largeText,
+                        )
+                        if (!largeText)
+                            Text(
+                                stringResource(R.string.payment_security_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = JamColors.Muted,
+                            )
                     }
                 }
             }

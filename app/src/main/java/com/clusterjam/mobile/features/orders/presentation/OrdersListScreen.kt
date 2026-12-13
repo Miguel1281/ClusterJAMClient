@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.core.ui.components.FeedbackTone
 import com.clusterjam.mobile.core.ui.components.PrimaryButton
+import com.clusterjam.mobile.core.ui.components.RefreshableContent
 import com.clusterjam.mobile.core.ui.components.ScreenHeading
 import com.clusterjam.mobile.core.ui.components.TransientFeedback
 import com.clusterjam.mobile.core.ui.theme.JamColors
@@ -41,9 +42,12 @@ fun OrdersListScreen(
         state.error?.let { stringResource(ordersErrorRes(it)) },
         tone = FeedbackTone.Error,
     )
-    Box(
+    RefreshableContent(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
+        isRefreshing = state.loading || state.refreshing,
+        onRefresh = onRefresh,
+        enabled = !state.loading && !state.refreshing && !state.loadingMore,
     ) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 700.dp).fillMaxSize().testTag("ordersList"),
@@ -61,12 +65,6 @@ fun OrdersListScreen(
                             title = stringResource(R.string.orders_title),
                             subtitle = stringResource(R.string.orders_subtitle),
                         )
-                    }
-                    TextButton(
-                        onClick = onRefresh,
-                        enabled = !state.loading && !state.refreshing,
-                    ) {
-                        Text(stringResource(R.string.orders_refresh))
                     }
                 }
             }

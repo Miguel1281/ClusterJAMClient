@@ -21,6 +21,13 @@ desplazamiento propio al ampliar el texto; un mensaje nuevo vuelve al inicio. El
 de la aplicación consume las barras del sistema y el recorte de pantalla; cada formulario
 consume el teclado una sola vez. Se conserva `adjustResize`.
 
+Las pantallas que consultan datos usan `PullToRefreshBox` de Material 3 en lugar de botones
+para recargar. El gesto funciona también con listas vacías y errores porque el contenido
+ocupa toda la pantalla y permite desplazamiento. `RefreshableContent` conecta los estados
+y callbacks existentes, respeta las operaciones en curso y ofrece la misma acción a los
+lectores de pantalla. En el formulario de dirección también permite reintentar la consulta
+del CP cuando el catálogo no respondió o no encontró resultados.
+
 Catálogo y perfil usan el mismo sistema visual. Los productos siguen siendo una vista previa;
 la búsqueda y los filtros están deshabilitados e identificados como próximos. La barra inferior
 ofrece las dos rutas implementadas: Catálogo y Perfil. El perfil consulta nombre, teléfono,
