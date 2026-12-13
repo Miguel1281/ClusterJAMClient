@@ -202,18 +202,10 @@ fun CatalogScreen(
                                     }
                                 }
                             } else null,
-                        supportingText = {
-                            Column {
-                                state.searchError?.let { Text(it.resolve(context)) }
-                                Text(
-                                    stringResource(
-                                        R.string.input_character_count,
-                                        TextInputRules.length(state.searchQuery),
-                                        CatalogFilterValidator.MAX_NAME_LENGTH,
-                                    ),
-                                )
-                            }
-                        },
+                        supportingText =
+                            state.searchError?.let { message ->
+                                { Text(message.resolve(context)) }
+                            },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions =
                             KeyboardActions(
@@ -714,9 +706,6 @@ private fun CatalogFiltersBottomSheet(
                                 label = {
                                     Text(stringResource(R.string.catalog_filters_price_min))
                                 },
-                                supportingText = {
-                                    Text(stringResource(R.string.catalog_price_input_hint))
-                                },
                                 prefix = { Text("$") },
                                 keyboardOptions =
                                     KeyboardOptions(
@@ -737,9 +726,6 @@ private fun CatalogFiltersBottomSheet(
                                 isError = maxInvalid || rangeInverted,
                                 label = {
                                     Text(stringResource(R.string.catalog_filters_price_max))
-                                },
-                                supportingText = {
-                                    Text(stringResource(R.string.catalog_price_input_hint))
                                 },
                                 prefix = { Text("$") },
                                 keyboardOptions =

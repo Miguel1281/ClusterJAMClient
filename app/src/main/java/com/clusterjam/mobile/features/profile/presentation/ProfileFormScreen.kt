@@ -122,6 +122,7 @@ fun ProfileFormScreen(
             enabled = enabled,
             keyboardType = KeyboardType.Number,
             maxLength = ProfileValidator.PHONE_LENGTH,
+            digitsOnly = true,
             acceptsInput = ProfileValidator::isPhoneInput,
             error =
                 if (state.validationError == ProfileValidationError.INVALID_PHONE)

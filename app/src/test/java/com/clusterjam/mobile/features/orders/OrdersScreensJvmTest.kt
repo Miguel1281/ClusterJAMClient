@@ -626,7 +626,7 @@ class OrdersScreensJvmTest {
     }
 
     @Test
-    fun profileAndHistoricalSummariesShowLabelsAndOmitCountryAndEmptyInterior() {
+    fun profileAndHistoricalSummariesStayCompactAndOmitCountryAndEmptyInterior() {
         var historical by mutableStateOf(false)
         var interior by mutableStateOf<String?>("2A")
         compose.setContent {
@@ -638,17 +638,17 @@ class OrdersScreensJvmTest {
                 else ProfileAddressDetails(sampleAddress().fields.copy(interiorNumber = interior))
             }
         }
-        compose.onNodeWithText("Nombre del destinatario: Ana Lopez").assertExists()
-        compose.onNodeWithText("Número interior: 2A").assertExists()
-        compose.onNodeWithText("Código postal: 06000").assertExists()
+        compose.onNodeWithText("Ana Lopez").assertExists()
+        compose.onNodeWithText("Int. 2A", substring = true).assertExists()
+        compose.onNodeWithText("06000", substring = true).assertExists()
         compose.onNodeWithText("MX").assertDoesNotExist()
         compose.runOnIdle {
             historical = true
             interior = null
         }
-        compose.onNodeWithText("Nombre del destinatario: Ana Lopez").assertExists()
+        compose.onNodeWithText("Ana Lopez").assertExists()
         compose.onNodeWithText("Número interior", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Código postal: 06000").assertExists()
+        compose.onNodeWithText("06000", substring = true).assertExists()
         compose.onNodeWithText("MX").assertDoesNotExist()
     }
 
