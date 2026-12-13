@@ -15,6 +15,7 @@ data class AddressRequestDto(
     val postalCode: String,
     val country: String,
     val isDefault: Boolean,
+    val neighborhoodNotListed: Boolean = false,
 )
 
 data class SetDefaultAddressRequestDto(val isDefault: Boolean = true)

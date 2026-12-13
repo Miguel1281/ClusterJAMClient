@@ -246,4 +246,12 @@
     <string name="catalog_detail_loading_more_variants">Cargando más opciones…</string>
     <string name="catalog_detail_not_found_title">Prenda no disponible</string>
     <string name="catalog_detail_not_found_body">Esta prenda ya no está publicada o no se encuentra en el catálogo.</string>
+    <string name="address_postal_existing">Los datos postales guardados se conservan. Cambia el CP para consultar el catálogo.</string>
+    <string name="address_postal_lookup_hint">Escribe tu CP de 5 dígitos para completar estado, municipio y colonias.</string>
+    <string name="address_postal_loading">Consultando código postal…</string>
+    <string name="address_postal_manual">El catálogo no está disponible. Puedes escribir estado, municipio y colonia y guardar tu dirección.</string>
+    <string name="address_postal_not_found">No encontramos ese código postal. Revisa los 5 dígitos.</string>
+    <string name="address_postal_retry">Volver a consultar CP</string>
+    <string name="address_postal_choose">Selecciona tu colonia</string>
+    <string name="address_postal_not_listed">Mi colonia no aparece en el catálogo</string>
 </resources>

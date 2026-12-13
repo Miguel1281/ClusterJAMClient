@@ -20,6 +20,8 @@ import com.clusterjam.mobile.core.ui.components.*
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
 import com.clusterjam.mobile.features.auth.presentation.components.*
 import com.clusterjam.mobile.features.profile.domain.model.CustomerAddress
+import com.clusterjam.mobile.features.profile.domain.model.PostalSettlement
+import com.clusterjam.mobile.features.profile.domain.model.PostalStatus
 import com.clusterjam.mobile.features.profile.domain.validation.AddressField
 import com.clusterjam.mobile.features.profile.domain.validation.AddressValidator
 
@@ -188,6 +190,9 @@ fun AddressFormScreen(
     onKeepDraft: () -> Unit,
     onUseServer: () -> Unit,
     onBack: () -> Unit,
+    onSelectSettlement: (PostalSettlement) -> Unit = {},
+    onNeighborhoodNotListed: (Boolean) -> Unit = {},
+    onRetryPostal: () -> Unit = {},
 ) {
     var discard by remember { mutableStateOf(false) }
     fun leave() {
@@ -248,47 +253,94 @@ fun AddressFormScreen(
         },
     ) {
         if (state.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        for (field in AddressField.values()) AuthField(
-            state.values[field].orEmpty(),
-            { onChange(field, it) },
-            stringResource(field.labelResource()),
-            enabled = !state.isBusy,
-            maxLength = field.limit,
-            digitsOnly = field == AddressField.POSTAL_CODE,
-            keyboardType =
-                if (field == AddressField.POSTAL_CODE) KeyboardType.Number else KeyboardType.Text,
-            acceptsInput = { AddressValidator.allowsInput(field, it) },
-            hint =
-                when (field) {
-                    AddressField.RECIPIENT -> stringResource(R.string.profile_validation_name)
-                    AddressField.STATE -> stringResource(R.string.input_letters_hint)
-                    AddressField.EXTERIOR_NUMBER -> stringResource(R.string.address_number_hint)
-                    AddressField.INTERIOR_NUMBER -> stringResource(R.string.address_interior_hint)
-                    AddressField.POSTAL_CODE -> stringResource(R.string.address_postal_hint)
-                    else -> null
-                },
-            error =
-                if (state.invalidField == field)
+        val postalMessage =
+            when {
+                !state.postalActive -> R.string.address_postal_existing
+                state.postalStatus == PostalStatus.LOADING -> R.string.address_postal_loading
+                state.postalStatus == PostalStatus.MANUAL -> R.string.address_postal_manual
+                state.postalStatus == PostalStatus.NOT_FOUND -> R.string.address_postal_not_found
+                else -> R.string.address_postal_lookup_hint
+            }
+        Text(stringResource(postalMessage), style = MaterialTheme.typography.bodySmall)
+        if (state.postalStatus == PostalStatus.LOADING)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (
+            state.postalActive &&
+                state.postalStatus in setOf(PostalStatus.MANUAL, PostalStatus.NOT_FOUND)
+        )
+            TextButton(onClick = onRetryPostal, enabled = !state.isBusy) {
+                Text(stringResource(R.string.address_postal_retry))
+            }
+        val orderedFields =
+            listOf(
+                AddressField.LABEL,
+                AddressField.RECIPIENT,
+                AddressField.POSTAL_CODE,
+                AddressField.STATE,
+                AddressField.MUNICIPALITY,
+                AddressField.NEIGHBORHOOD,
+                AddressField.STREET,
+                AddressField.EXTERIOR_NUMBER,
+                AddressField.INTERIOR_NUMBER,
+            )
+        for (field in orderedFields) {
+            if (field == AddressField.NEIGHBORHOOD && state.postalStatus == PostalStatus.FOUND) {
+                PostalNeighborhoodSelector(state, onSelectSettlement, onNeighborhoodNotListed)
+                if (!state.neighborhoodNotListed) continue
+            }
+            val geographic =
+                field in
+                    setOf(AddressField.STATE, AddressField.MUNICIPALITY, AddressField.NEIGHBORHOOD)
+            AuthField(
+                state.values[field].orEmpty(),
+                { onChange(field, it) },
+                stringResource(field.labelResource()),
+                enabled =
+                    !state.isBusy &&
+                        (!geographic ||
+                            state.postalStatus == PostalStatus.MANUAL ||
+                            (field == AddressField.NEIGHBORHOOD && state.neighborhoodNotListed)),
+                maxLength = field.limit,
+                digitsOnly = field == AddressField.POSTAL_CODE,
+                keyboardType =
+                    if (field == AddressField.POSTAL_CODE) KeyboardType.Number
+                    else KeyboardType.Text,
+                acceptsInput = { AddressValidator.allowsInput(field, it) },
+                hint =
                     when (field) {
                         AddressField.RECIPIENT -> stringResource(R.string.profile_validation_name)
                         AddressField.STATE -> stringResource(R.string.input_letters_hint)
+                        AddressField.EXTERIOR_NUMBER -> stringResource(R.string.address_number_hint)
+                        AddressField.INTERIOR_NUMBER ->
+                            stringResource(R.string.address_interior_hint)
                         AddressField.POSTAL_CODE -> stringResource(R.string.address_postal_hint)
-                        AddressField.EXTERIOR_NUMBER,
-                        AddressField.INTERIOR_NUMBER -> stringResource(R.string.address_number_hint)
-                        else ->
-                            pluralStringResource(
-                                R.plurals.address_field_invalid,
-                                field.limit,
-                                stringResource(field.labelResource()),
-                                field.limit,
-                            )
-                    }
-                else null,
-            onDone =
-                if (field == AddressField.POSTAL_CODE)
-                    ({ if (state.canSave && remaining == 0L) onSave() })
-                else null,
-        )
+                        else -> null
+                    },
+                error =
+                    if (state.invalidField == field)
+                        when (field) {
+                            AddressField.RECIPIENT ->
+                                stringResource(R.string.profile_validation_name)
+                            AddressField.STATE -> stringResource(R.string.input_letters_hint)
+                            AddressField.POSTAL_CODE -> stringResource(R.string.address_postal_hint)
+                            AddressField.EXTERIOR_NUMBER,
+                            AddressField.INTERIOR_NUMBER ->
+                                stringResource(R.string.address_number_hint)
+                            else ->
+                                pluralStringResource(
+                                    R.plurals.address_field_invalid,
+                                    field.limit,
+                                    stringResource(field.labelResource()),
+                                    field.limit,
+                                )
+                        }
+                    else null,
+                onDone =
+                    if (field == AddressField.POSTAL_CODE)
+                        ({ if (state.canSave && remaining == 0L) onSave() })
+                    else null,
+            )
+        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(JamSpacing.Small),
@@ -328,6 +380,49 @@ fun AddressFormScreen(
                 }
             },
         )
+}
+
+@Composable
+private fun PostalNeighborhoodSelector(
+    state: AddressUiState,
+    onSelect: (PostalSettlement) -> Unit,
+    onNotListed: (Boolean) -> Unit,
+) {
+    var expanded by remember(state.values[AddressField.POSTAL_CODE]) { mutableStateOf(false) }
+    Box {
+        OutlinedButton(
+            onClick = { expanded = true },
+            enabled = !state.isBusy && !state.neighborhoodNotListed,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                state.values[AddressField.NEIGHBORHOOD].orEmpty().ifBlank {
+                    stringResource(R.string.address_postal_choose)
+                },
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 320.dp),
+        ) {
+            for (settlement in state.postalSettlements) DropdownMenuItem(
+                text = { Text("${settlement.neighborhood} · ${settlement.municipality}") },
+                onClick = {
+                    expanded = false
+                    onSelect(settlement)
+                },
+            )
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(
+            checked = state.neighborhoodNotListed,
+            onCheckedChange = onNotListed,
+            enabled = !state.isBusy,
+        )
+        Text(stringResource(R.string.address_postal_not_listed), modifier = Modifier.weight(1f))
+    }
 }
 
 @StringRes

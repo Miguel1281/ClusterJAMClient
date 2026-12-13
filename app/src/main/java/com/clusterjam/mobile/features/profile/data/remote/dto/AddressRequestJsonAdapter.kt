@@ -31,6 +31,7 @@ class AddressRequestJsonAdapter : TypeAdapter<AddressRequestDto>() {
                     "country" to value.country,
                 )) out.name(name).value(text)
             out.name("isDefault").value(value.isDefault)
+            if (value.neighborhoodNotListed) out.name("neighborhoodNotListed").value(true)
             out.endObject()
         } finally {
             out.serializeNulls = previous

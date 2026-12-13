@@ -12,9 +12,9 @@ enum class AddressField(val limit: Int) {
     STREET(100),
     EXTERIOR_NUMBER(10),
     INTERIOR_NUMBER(10),
-    NEIGHBORHOOD(60),
-    MUNICIPALITY(60),
-    STATE(50),
+    NEIGHBORHOOD(120),
+    MUNICIPALITY(120),
+    STATE(120),
     POSTAL_CODE(5),
 }
 
@@ -36,9 +36,10 @@ object AddressValidator {
                 value.interiorNumber
                     ?.let(TextInputRules::normalizeText)
                     ?.takeIf(String::isNotEmpty),
-            neighborhood = TextInputRules.normalizeText(value.neighborhood),
-            municipality = TextInputRules.normalizeText(value.municipality),
-            state = TextInputRules.normalizeText(value.state),
+            // Preserve geographic spellings and internal spaces from saved addresses.
+            neighborhood = value.neighborhood.trim(),
+            municipality = value.municipality.trim(),
+            state = value.state.trim(),
             postalCode = value.postalCode.trim(),
             country =
                 value.country.trim().uppercase(Locale.ROOT).ifEmpty { DEFAULT_ADDRESS_COUNTRY },

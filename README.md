@@ -623,3 +623,14 @@ las [reglas de firma de Android](https://developer.android.com/studio/publish/ap
 Esta etapa distribuye APK de pruebas por Actions. No publica en una tienda ni despliega el backend.
 La comprobación de release utiliza una URL HTTPS ficticia y no requiere firma de publicación;
 la entrega continúa usando el APK debug con firma estable de pruebas y admite HTTP por LAN.
+
+
+## Direcciones por código postal
+
+Al crear una dirección o cambiar su CP, Android consulta `GET /api/v1/profiles/postal-codes/{cp}` mediante la sesión autenticada. El servicio Profile administra el proveedor y sus credenciales; el cliente no se conecta directamente a APIs postales.
+
+El formulario completa estado y municipio y permite elegir colonia. La opción **Mi colonia no aparece en el catálogo** habilita texto libre para colonia y envía `neighborhoodNotListed=true` solo en esa petición. Si Profile informa indisponibilidad del catálogo (timeout de hasta 3 s), habilita estado, municipio y colonia manuales y permite guardar con validación básica. Un CP inexistente muestra un error y solicita corregirlo.
+
+Abrir una dirección guardada conserva su geografía sin buscar ni modificarla. Cambiar CP activa el nuevo flujo; calle, números, destinatario, etiqueta y predeterminada conservan su captura habitual. Las respuestas de búsquedas anteriores se descartan al cambiar CP, salir del formulario o cambiar sesión. No se agrega el campo referencias.
+
+Verificación: `gradlew.bat :app:testDebugUnitTest --tests "*Postal*" --tests "*ProfileFormJvmTest" --tests "*AddressValidatorTest" --tests "*NetworkHardeningTest"`.

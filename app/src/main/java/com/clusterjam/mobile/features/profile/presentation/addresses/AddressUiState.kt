@@ -11,6 +11,10 @@ enum class AddressStage {
 }
 
 data class AddressUiState(
+    val postalActive: Boolean = false,
+    val postalStatus: PostalStatus = PostalStatus.IDLE,
+    val postalSettlements: List<PostalSettlement> = emptyList(),
+    val neighborhoodNotListed: Boolean = false,
     val stage: AddressStage = AddressStage.LIST,
     val addressId: String? = null,
     val values: Map<AddressField, String> = emptyMap(),
@@ -35,6 +39,7 @@ data class AddressUiState(
         get() =
             stage != AddressStage.LIST &&
                 !isBusy &&
+                (!postalActive || postalStatus in setOf(PostalStatus.FOUND, PostalStatus.MANUAL)) &&
                 !needsRead &&
                 !needsReview &&
                 (if (stage == AddressStage.CREATE) book != null else item != null)
@@ -50,7 +55,7 @@ data class AddressUiState(
             values[AddressField.MUNICIPALITY].orEmpty(),
             values[AddressField.STATE].orEmpty(),
             values[AddressField.POSTAL_CODE].orEmpty(),
-            DEFAULT_ADDRESS_COUNTRY,
+            item?.address?.fields?.country ?: DEFAULT_ADDRESS_COUNTRY,
             isDefault,
         )
 }

@@ -14,6 +14,7 @@ import com.clusterjam.mobile.features.profile.data.remote.dto.UpdateProfileReque
 import com.clusterjam.mobile.features.profile.domain.model.AddressBookSnapshot
 import com.clusterjam.mobile.features.profile.domain.model.AddressFields
 import com.clusterjam.mobile.features.profile.domain.model.AddressSnapshot
+import com.clusterjam.mobile.features.profile.domain.model.PostalLookup
 import com.clusterjam.mobile.features.profile.domain.model.ProfileChanges
 import com.clusterjam.mobile.features.profile.domain.model.ProfileFailure
 import com.clusterjam.mobile.features.profile.domain.model.ProfileSnapshot
@@ -28,6 +29,18 @@ class ProfileRepositoryImpl(
     private val apiService: ProfileApiService,
     private val sessionAccess: SessionAccess,
 ) : ProfileRepository {
+    override suspend fun lookupPostalCode(
+        postalCode: String,
+    ): Result<PostalLookup> = capture {
+        if (!Regex("^[0-9]{5}$").matches(postalCode))
+            throw ProfileFailure("ADDRESS_VALIDATION_ERROR")
+        val response =
+            sessionAccess.execute { apiService.lookupPostalCode(it, postalCode) }.getOrThrow()
+        if (response.code() != 200)
+            throw ProfileFailure("INVALID_RESPONSE", status = response.code())
+        response.body()?.toDomain(postalCode) ?: throw ProfileFailure("INVALID_RESPONSE")
+    }
+
     override suspend fun getMyAddresses(): Result<AddressBookSnapshot> = capture {
         sessionAccess.execute(apiService::getMyAddresses).getOrThrow().toAddressBook()
     }
@@ -44,9 +57,15 @@ class ProfileRepositoryImpl(
     override suspend fun createMyAddress(
         fields: AddressFields,
         revision: String,
+    ): Result<AddressSnapshot> = createMyAddress(fields, revision, false)
+
+    override suspend fun createMyAddress(
+        fields: AddressFields,
+        revision: String,
+        neighborhoodNotListed: Boolean,
     ): Result<AddressSnapshot> = capture {
         requireRevision(revision)
-        val request = addressRequest(fields)
+        val request = addressRequest(fields).copy(neighborhoodNotListed = neighborhoodNotListed)
         sessionAccess
             .execute { apiService.createMyAddress(it, revision, request) }
             .getOrThrow()
@@ -57,10 +76,17 @@ class ProfileRepositoryImpl(
         id: String,
         fields: AddressFields,
         revision: String,
+    ): Result<AddressSnapshot> = updateMyAddress(id, fields, revision, false)
+
+    override suspend fun updateMyAddress(
+        id: String,
+        fields: AddressFields,
+        revision: String,
+        neighborhoodNotListed: Boolean,
     ): Result<AddressSnapshot> = capture {
         requireAddressId(id)
         requireRevision(revision)
-        val request = addressRequest(fields)
+        val request = addressRequest(fields).copy(neighborhoodNotListed = neighborhoodNotListed)
         sessionAccess
             .execute { apiService.updateMyAddress(it, id, revision, request) }
             .getOrThrow()
