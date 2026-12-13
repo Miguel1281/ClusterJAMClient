@@ -39,11 +39,14 @@ class PostalAddressViewModelTest {
             isDefault = false,
         )
 
-    private fun start(repo: Repository): Pair<AddressViewModel, FakeAuthRepository> {
+    private fun start(
+        repo: Repository,
+        savedState: SavedStateHandle = SavedStateHandle(),
+    ): Pair<AddressViewModel, FakeAuthRepository> {
         val auth = FakeAuthRepository()
         auth.states.value =
             SessionState.Authenticated(VerifiedIdentity(id, "ana@example.com", AppRole.CLIENT))
-        val vm = AddressViewModel(repo, auth, SavedStateHandle())
+        val vm = AddressViewModel(repo, auth, savedState)
         vm.onVisible()
         return vm to auth
     }
@@ -145,6 +148,110 @@ class PostalAddressViewModelTest {
         vm.change(AddressField.EXTERIOR_NUMBER, "1")
     }
 
+    @Test
+    fun networkFailureKeepsManualDraftAndRetryRequiresARealCatalogSelection() = runTest {
+        val repo = Repository()
+        repo.lookupFailure = ProfileFailure("NETWORK_ERROR")
+        val (vm) = start(repo)
+        vm.beginCreate()
+        vm.change(AddressField.POSTAL_CODE, "06000")
+        advanceUntilIdle()
+        assertEquals(PostalStatus.MANUAL, vm.uiState.value.postalStatus)
+        assertNotNull(vm.uiState.value.error)
+        fillManual(vm)
+        vm.change(AddressField.STATE, "Estado manual")
+        vm.change(AddressField.MUNICIPALITY, "Municipio manual")
+        vm.change(AddressField.NEIGHBORHOOD, "Colonia manual")
+
+        repo.lookupFailure = null
+        vm.lookupPostalCode()
+        advanceUntilIdle()
+        assertEquals(PostalStatus.FOUND, vm.uiState.value.postalStatus)
+        assertEquals("Reforma", vm.uiState.value.values[AddressField.STREET])
+        assertEquals(first.state, vm.uiState.value.values[AddressField.STATE])
+        assertEquals("", vm.uiState.value.values[AddressField.NEIGHBORHOOD])
+        vm.selectSettlement(second)
+        vm.lookupPostalCode()
+        advanceUntilIdle()
+        assertEquals(second.neighborhood, vm.uiState.value.values[AddressField.NEIGHBORHOOD])
+
+        vm.changeNeighborhoodNotListed(true)
+        vm.change(AddressField.NEIGHBORHOOD, "Nueva colonia")
+        vm.lookupPostalCode()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.neighborhoodNotListed)
+        assertEquals("Nueva colonia", vm.uiState.value.values[AddressField.NEIGHBORHOOD])
+        vm.changeNeighborhoodNotListed(false)
+        assertEquals("", vm.uiState.value.values[AddressField.NEIGHBORHOOD])
+        assertFalse(vm.uiState.value.neighborhoodNotListed)
+    }
+
+    @Test
+    fun restoringPostalDraftRequeriesWithoutLosingExplicitMissingNeighborhood() = runTest {
+        val repo = Repository()
+        val saved = SavedStateHandle()
+        val (original) = start(repo, saved)
+        original.beginCreate()
+        original.change(AddressField.POSTAL_CODE, "06000")
+        advanceUntilIdle()
+        original.changeNeighborhoodNotListed(true)
+        original.change(AddressField.NEIGHBORHOOD, "Nueva colonia")
+        original.changeDefault(true)
+        original.onHidden()
+
+        val (restored) = start(repo, saved)
+        advanceUntilIdle()
+        assertEquals(listOf("06000", "06000"), repo.calls)
+        assertTrue(restored.uiState.value.postalActive)
+        assertTrue(restored.uiState.value.neighborhoodNotListed)
+        assertTrue(restored.uiState.value.isDefault)
+        assertTrue(restored.uiState.value.needsReview)
+        restored.keepDraft()
+        assertFalse(restored.uiState.value.needsReview)
+        assertEquals("Nueva colonia", restored.uiState.value.values[AddressField.NEIGHBORHOOD])
+        restored.onHidden()
+    }
+
+    @Test
+    fun usingServerValuesCancelsPostalChangesAndRestoresTheOriginalAddress() = runTest {
+        val repo = Repository()
+        val (vm) = start(repo)
+        vm.beginEdit(id)
+        vm.change(AddressField.POSTAL_CODE, "01000")
+        advanceUntilIdle()
+        vm.changeNeighborhoodNotListed(true)
+        vm.change(AddressField.NEIGHBORHOOD, "Nueva colonia")
+        vm.useServerValues()
+        assertEquals(fields, vm.uiState.value.fields())
+        assertFalse(vm.uiState.value.postalActive)
+        assertFalse(vm.uiState.value.neighborhoodNotListed)
+        assertEquals(PostalStatus.IDLE, vm.uiState.value.postalStatus)
+        assertTrue(vm.uiState.value.postalSettlements.isEmpty())
+        assertFalse(vm.uiState.value.dirty)
+    }
+
+    @Test
+    fun loggingOutClearsPostalDraftAndIgnoresThePreviousOwnersResponse() = runTest {
+        val repo = Repository()
+        repo.lookup = { cp ->
+            withContext(NonCancellable) { delay(1000) }
+            PostalLookup(cp, PostalStatus.FOUND, listOf(first))
+        }
+        val saved = SavedStateHandle()
+        val (vm, auth) = start(repo, saved)
+        vm.beginCreate()
+        vm.change(AddressField.POSTAL_CODE, "06000")
+        advanceTimeBy(350)
+        auth.states.value = SessionState.Unauthenticated
+        advanceUntilIdle()
+        assertEquals(AddressStage.LIST, vm.uiState.value.stage)
+        assertFalse(vm.uiState.value.postalActive)
+        assertTrue(vm.uiState.value.values.isEmpty())
+        assertFalse(saved.contains("address.postalActive"))
+        assertFalse(saved.contains("address.neighborhoodNotListed"))
+        assertFalse(saved.contains("address.field.POSTAL_CODE"))
+    }
+
     private inner class Repository : ProfileRepository {
         val calls = mutableListOf<String>()
         var lookup: suspend (String) -> PostalLookup = {
@@ -152,9 +259,13 @@ class PostalAddressViewModelTest {
         }
         var saved: AddressFields? = null
         var savedNotListed = false
+        var lookupFailure: ProfileFailure? = null
 
         override suspend fun lookupPostalCode(postalCode: String): Result<PostalLookup> {
             calls += postalCode
+            lookupFailure?.let {
+                return Result.failure(it)
+            }
             return Result.success(lookup(postalCode))
         }
 
