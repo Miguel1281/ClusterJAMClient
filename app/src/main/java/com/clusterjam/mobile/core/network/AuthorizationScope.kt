@@ -36,6 +36,8 @@ internal fun isProtectedApiRequest(request: Request, baseUrl: String): Boolean {
 
 internal fun isProtectedProfileRequest(request: Request, baseUrl: String): Boolean {
     val suffix = apiV1Suffix(request, baseUrl) ?: return false
+    if (suffix.size == 3 && suffix.take(2) == listOf("profiles", "postal-codes"))
+        return request.method == "GET" && Regex("^[0-9]{5}$").matches(suffix[2])
     if (suffix.take(2) != listOf("profiles", "me")) return false
     val tail = suffix.drop(2)
     return when {

@@ -776,6 +776,9 @@ fun AppNavHost(
                             addressViewModel::keepDraft,
                             addressViewModel::useServerValues,
                             addressViewModel::returnToList,
+                            onSelectSettlement = addressViewModel::selectSettlement,
+                            onNeighborhoodNotListed = addressViewModel::changeNeighborhoodNotListed,
+                            onRetryPostal = addressViewModel::lookupPostalCode,
                         )
                 }
             }

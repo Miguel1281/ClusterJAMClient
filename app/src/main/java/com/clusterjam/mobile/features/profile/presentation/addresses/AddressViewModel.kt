@@ -7,12 +7,15 @@ import com.clusterjam.mobile.R
 import com.clusterjam.mobile.features.auth.domain.model.SessionState
 import com.clusterjam.mobile.features.auth.domain.repository.AuthRepository
 import com.clusterjam.mobile.features.auth.presentation.AuthMessage
+import com.clusterjam.mobile.features.profile.domain.model.PostalSettlement
+import com.clusterjam.mobile.features.profile.domain.model.PostalStatus
 import com.clusterjam.mobile.features.profile.domain.model.ProfileFailure
 import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepository
 import com.clusterjam.mobile.features.profile.domain.validation.AddressField
 import com.clusterjam.mobile.features.profile.domain.validation.AddressValidator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -28,6 +31,8 @@ class AddressViewModel(
     private var visible = false
     private var operationId = 0L
     private var job: Job? = null
+    private var postalJob: Job? = null
+    private var postalOperation = 0L
     private val _uiState =
         MutableStateFlow(
             AddressUiState(
@@ -36,6 +41,8 @@ class AddressViewModel(
                         it.name == savedState.get<String>("address.stage")
                     } ?: AddressStage.LIST,
                 addressId = savedState["address.id"],
+                postalActive = savedState["address.postalActive"] ?: false,
+                neighborhoodNotListed = savedState["address.neighborhoodNotListed"] ?: false,
                 values =
                     AddressField.values().associateWith {
                         savedState.get<String>("address.field.${it.name}").orEmpty()
@@ -84,7 +91,13 @@ class AddressViewModel(
 
     private fun begin(stage: AddressStage, id: String?) {
         if (_uiState.value.isBusy) return
-        _uiState.value = AddressUiState(stage = stage, addressId = id)
+        cancelPostalLookup()
+        _uiState.value =
+            AddressUiState(
+                stage = stage,
+                addressId = id,
+                postalActive = stage == AddressStage.CREATE,
+            )
         uncertain = false
         saveDraft()
         if (visible) reload()
@@ -92,6 +105,7 @@ class AddressViewModel(
 
     fun change(field: AddressField, text: String) {
         if (_uiState.value.isBusy || _uiState.value.stage == AddressStage.LIST) return
+        if (_uiState.value.values[field] == text) return
         _uiState.update {
             it.copy(
                 values = it.values + (field to text),
@@ -100,7 +114,128 @@ class AddressViewModel(
                 invalidField = null,
             )
         }
+        if (field == AddressField.POSTAL_CODE) {
+            cancelPostalLookup()
+            _uiState.update {
+                it.copy(
+                    postalActive = true,
+                    postalStatus = PostalStatus.IDLE,
+                    postalSettlements = emptyList(),
+                    neighborhoodNotListed = false,
+                    values =
+                        it.values +
+                            mapOf(
+                                AddressField.STATE to "",
+                                AddressField.MUNICIPALITY to "",
+                                AddressField.NEIGHBORHOOD to "",
+                            ),
+                )
+            }
+            lookupPostalCode()
+        }
         saveDraft()
+    }
+
+    fun selectSettlement(settlement: PostalSettlement) {
+        val state = _uiState.value
+        if (state.isBusy || settlement !in state.postalSettlements) return
+        _uiState.update {
+            it.copy(
+                values =
+                    it.values +
+                        mapOf(
+                            AddressField.STATE to settlement.state,
+                            AddressField.MUNICIPALITY to settlement.municipality,
+                            AddressField.NEIGHBORHOOD to settlement.neighborhood,
+                        ),
+                neighborhoodNotListed = false,
+                dirty = true,
+                invalidField = null,
+                error = null,
+            )
+        }
+        saveDraft()
+    }
+
+    fun changeNeighborhoodNotListed(value: Boolean) {
+        val state = _uiState.value
+        if (state.isBusy || state.postalStatus != PostalStatus.FOUND) return
+        _uiState.update {
+            it.copy(
+                neighborhoodNotListed = value,
+                dirty = true,
+                values = it.values + (AddressField.NEIGHBORHOOD to ""),
+            )
+        }
+        saveDraft()
+    }
+
+    fun lookupPostalCode() {
+        val state = _uiState.value
+        val cp = state.values[AddressField.POSTAL_CODE].orEmpty()
+        val owner = currentOwner() ?: return
+        if (!visible || state.isWriting || !state.postalActive || !Regex("^[0-9]{5}$").matches(cp))
+            return
+        cancelPostalLookup()
+        val operation = postalOperation
+        _uiState.update { it.copy(postalStatus = PostalStatus.LOADING) }
+        postalJob = viewModelScope.launch {
+            delay(300)
+            val result = repository.lookupPostalCode(cp)
+            if (
+                !visible ||
+                    owner != currentOwner() ||
+                    owner != ownerId ||
+                    operation != postalOperation ||
+                    _uiState.value.values[AddressField.POSTAL_CODE] != cp
+            )
+                return@launch
+            val lookup = result.getOrNull()
+            if (lookup == null) {
+                _uiState.update {
+                    it.copy(
+                        postalStatus = PostalStatus.MANUAL,
+                        error =
+                            AddressMessageMapper.failure(
+                                result.exceptionOrNull() ?: ProfileFailure("INVALID_RESPONSE"),
+                            ),
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(postalStatus = lookup.status, postalSettlements = lookup.settlements)
+                }
+                if (lookup.status == PostalStatus.FOUND) {
+                    val selected =
+                        lookup.settlements.firstOrNull {
+                            it.neighborhood == _uiState.value.values[AddressField.NEIGHBORHOOD]
+                        }
+                    val first = selected ?: lookup.settlements.first()
+                    _uiState.update {
+                        it.copy(
+                            values =
+                                it.values +
+                                    mapOf(
+                                        AddressField.STATE to first.state,
+                                        AddressField.MUNICIPALITY to first.municipality,
+                                    ) +
+                                    if (selected == null && !it.neighborhoodNotListed)
+                                        mapOf(AddressField.NEIGHBORHOOD to "")
+                                    else emptyMap(),
+                        )
+                    }
+                    if (lookup.settlements.size == 1 && !_uiState.value.neighborhoodNotListed)
+                        selectSettlement(first)
+                }
+            }
+            saveDraft()
+        }
+    }
+
+    private fun cancelPostalLookup() {
+        postalOperation++
+        postalJob?.cancel()
+        postalJob = null
     }
 
     fun changeDefault(value: Boolean) {
@@ -144,6 +279,8 @@ class AddressViewModel(
                 }
             }
             saveDraft()
+            if (_uiState.value.postalActive && _uiState.value.postalStatus == PostalStatus.IDLE)
+                lookupPostalCode()
         }
 
     fun keepDraft() {
@@ -158,8 +295,13 @@ class AddressViewModel(
         val fields = state.item?.address?.fields ?: return
         if (state.isBusy || state.needsRead) return
         uncertain = false
+        cancelPostalLookup()
         _uiState.update {
             it.copy(
+                postalActive = false,
+                postalStatus = PostalStatus.IDLE,
+                postalSettlements = emptyList(),
+                neighborhoodNotListed = false,
                 values = fields.toFormValues(),
                 isDefault = fields.isDefault,
                 dirty = false,
@@ -183,13 +325,20 @@ class AddressViewModel(
         run(true) { operation, owner ->
             markWritePending()
             if (state.stage == AddressStage.CREATE)
-                repository.createMyAddress(fields, requireNotNull(state.book).revision).getOrThrow()
+                repository
+                    .createMyAddress(
+                        fields,
+                        requireNotNull(state.book).revision,
+                        state.neighborhoodNotListed,
+                    )
+                    .getOrThrow()
             else
                 repository
                     .updateMyAddress(
                         requireNotNull(state.addressId),
                         fields,
                         requireNotNull(state.item).revision,
+                        state.neighborhoodNotListed,
                     )
                     .getOrThrow()
             checkCurrent(operation, owner)
@@ -305,6 +454,9 @@ class AddressViewModel(
     }
 
     private fun suspendWork() {
+        cancelPostalLookup()
+        if (_uiState.value.postalStatus == PostalStatus.LOADING)
+            _uiState.update { it.copy(postalStatus = PostalStatus.IDLE) }
         operationId++
         job?.cancel()
         job = null
@@ -318,14 +470,25 @@ class AddressViewModel(
         ownerId = null
         uncertain = false
         _uiState.value = AddressUiState()
-        for (key in listOf("owner", "stage", "id", "default", "dirty", "uncertain")) savedState
-            .remove<Any>("address.$key")
+        for (key in
+            listOf(
+                "owner",
+                "stage",
+                "id",
+                "default",
+                "dirty",
+                "uncertain",
+                "postalActive",
+                "neighborhoodNotListed",
+            )) savedState.remove<Any>("address.$key")
         for (field in AddressField.values()) savedState.remove<Any>("address.field.${field.name}")
     }
 
     private fun saveDraft() {
         val state = _uiState.value
         savedState["address.owner"] = ownerId
+        savedState["address.postalActive"] = state.postalActive
+        savedState["address.neighborhoodNotListed"] = state.neighborhoodNotListed
         savedState["address.stage"] = state.stage.name
         savedState["address.id"] = state.addressId
         savedState["address.default"] = state.isDefault

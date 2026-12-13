@@ -3,6 +3,7 @@ package com.clusterjam.mobile.features.profile.data.remote
 import com.clusterjam.mobile.features.profile.data.remote.dto.AddressListResponseDto
 import com.clusterjam.mobile.features.profile.data.remote.dto.AddressRequestDto
 import com.clusterjam.mobile.features.profile.data.remote.dto.AddressResponseDto
+import com.clusterjam.mobile.features.profile.data.remote.dto.PostalLookupDto
 import com.clusterjam.mobile.features.profile.data.remote.dto.ProfileResponseDto
 import com.clusterjam.mobile.features.profile.data.remote.dto.SetDefaultAddressRequestDto
 import com.clusterjam.mobile.features.profile.data.remote.dto.UpdateProfileRequestDto
@@ -16,6 +17,12 @@ import retrofit2.http.POST
 import retrofit2.http.Path
 
 interface ProfileApiService {
+    @GET("api/v1/profiles/postal-codes/{postalCode}")
+    fun lookupPostalCode(
+        @Header("Authorization") authorization: String,
+        @Path("postalCode") postalCode: String,
+    ): Call<PostalLookupDto>
+
     @GET("api/v1/profiles/me/addresses")
     fun getMyAddresses(@Header("Authorization") authorization: String): Call<AddressListResponseDto>
 
