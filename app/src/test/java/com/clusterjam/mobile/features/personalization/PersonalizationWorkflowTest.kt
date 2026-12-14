@@ -34,8 +34,6 @@ class PersonalizationWorkflowTest {
             PersonalizationImageReader { Result.success(UploadImage(byteArrayOf(1), "image/png")) },
             state,
             clear,
-            previewIntervalMillis = 10,
-            previewAttempts = 2,
         )
 
     private fun open(
@@ -352,8 +350,6 @@ class PersonalizationWorkflowTest {
                 PersonalizationImageReader {
                     Result.success(UploadImage(byteArrayOf(1), "image/png"))
                 },
-                previewIntervalMillis = 10,
-                previewAttempts = 1,
             )
         vm.beginNew(Designs.product, Designs.variant, 1)
         vm.onVisible()
@@ -656,26 +652,24 @@ class PersonalizationWorkflowTest {
     }
 
     @Test
-    fun previewPollingIsBoundedAndManualRefreshRecoversAfterFailure() = runTest {
+    fun openingSavingAndCopyingDoNotRequestPreviewsOrBlockPurchase() = runTest {
         val repo = DesignRepositoryFake()
-        repo.previewResult = {
-            Result.success(DesignPreviews(Designs.designId, 1, false, null, null))
-        }
+        repo.previewResult = { failed(PersonalizationFailureReason.UNAVAILABLE) }
         val vm = open(repo)
         advanceUntilIdle()
-        assertEquals(2, repo.previewReads)
-        assertEquals(PersonalizationNotice.PREVIEW_PENDING, vm.uiState.value.notice)
-        assertFalse(vm.uiState.value.previewChecking)
-        repo.previewResult = { failed(PersonalizationFailureReason.NETWORK) }
-        vm.checkPreviews()
-        assertEquals(PersonalizationFailureReason.NETWORK, vm.uiState.value.error)
-        repo.previewResult = {
-            Result.success(
-                DesignPreviews(Designs.designId, 1, true, Designs.fileId, Designs.fileId),
-            )
-        }
-        vm.checkPreviews()
-        assertTrue(vm.uiState.value.previews?.ready == true)
+        assertEquals(0, repo.previewReads)
+        assertTrue(vm.uiState.value.readyForCart)
+        vm.choosePrint(Designs.print)
+        assertFalse(vm.uiState.value.readyForCart)
+        vm.save()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.readyForCart)
+        vm.copyDesign()
+        advanceUntilIdle()
+        vm.reload()
+        advanceUntilIdle()
+        assertEquals(0, repo.previewReads)
+        assertTrue(vm.uiState.value.readyForCart)
         vm.onHidden()
     }
 
@@ -863,12 +857,10 @@ class PersonalizationWorkflowTest {
             vm.resolveArtwork(Designs.selection.copy(printVersionId = Designs.owner)).isFailure,
         )
         assertTrue(vm.resolvePrint(Designs.print).isSuccess)
-        assertTrue(vm.resolvePreview(Designs.designId, DesignSide.BACK, Designs.fileId).isSuccess)
         val before = repo.imageRequests.size
         auth.states.value = SessionState.Unauthenticated
         assertTrue(vm.resolveArtwork(Designs.selection).isFailure)
         assertTrue(vm.resolvePrint(Designs.print).isFailure)
-        assertTrue(vm.resolvePreview(Designs.designId, DesignSide.FRONT, Designs.fileId).isFailure)
         assertEquals(before, repo.imageRequests.size)
         assertTrue(clears > 0)
     }

@@ -38,16 +38,9 @@
     <string name="design_large">Grande</string>
     <string name="design_more">Cargar más</string>
     <string name="design_artwork">Estampa elegida</string>
-    <string name="design_schematic">Representación esquemática y aproximada. Mantén pulsada una estampa para moverla entre las zonas disponibles.</string>
+    <string name="design_schematic">Representación esquemática y aproximada. Selecciona una zona para ajustar la imagen con los botones.</string>
     <string name="design_image_placeholder">···</string>
     <string name="design_image_unavailable">Imagen no disponible</string>
-    <string name="design_preview_heading">Revisa tu diseño</string>
-    <string name="design_preview">Vista orientativa</string>
-    <string name="design_preview_generating">Estamos generando las vistas de tu diseño…</string>
-    <string name="design_view_preview">Ver frente y espalda</string>
-    <string name="design_check_preview">Consultar vistas previas</string>
-    <string name="design_save_preview">Guarda los cambios para actualizar las vistas previas.</string>
-    <string name="design_preview_pending">Tus vistas aún se están preparando. Puedes volver a consultarlas en unos momentos.</string>
     <string name="design_analyze">Reintentar calidad y estimación</string>
     <string name="design_estimate">Personalización estimada: %1$s</string>
     <string name="design_estimate_hint">Estimación orientativa. El precio final se confirma al revisar el pedido.</string>
@@ -60,7 +53,6 @@
     <string name="design_copied">La copia está lista para editar.</string>
     <string name="design_frozen_hint">Este diseño está congelado. Crea una copia para hacer cambios.</string>
     <string name="design_occupied">Esa zona ya tiene una estampa. Elige una zona vacía.</string>
-    <string name="design_close">Cerrar</string>
     <string name="design_conflict">El diseño cambió desde otro lugar. Consulta la versión actual antes de seguir.</string>
     <string name="design_load_current">Cargar versión actual</string>
     <string name="design_geometry_unavailable">Vuelve a consultar las medidas del original para ajustar el tamaño.</string>
@@ -98,7 +90,7 @@
     <string name="design_nudge_down">Mover abajo</string>
     <string name="design_nudge_left">Mover izquierda</string>
     <string name="design_nudge_right">Mover derecha</string>
-    <string name="design_adjust_hint">Mueve y ajusta dentro de la zona</string>
+    <string name="design_adjust_hint">Usa los botones para mover, cambiar el tamaño y girar la imagen</string>
     <string name="design_rotation_blocked">No puedes girar más sin salir de la zona. Reduce el tamaño o céntrala.</string>
     <string name="design_review_button">Revisar diseño</string>
     <string name="design_review_title">Revisar diseño</string>

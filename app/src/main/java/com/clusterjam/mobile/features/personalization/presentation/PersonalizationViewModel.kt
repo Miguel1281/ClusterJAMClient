@@ -10,7 +10,6 @@ import java.math.BigDecimal
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -22,8 +21,6 @@ class PersonalizationViewModel(
     private val imageReader: PersonalizationImageReader,
     private val savedState: SavedStateHandle = SavedStateHandle(),
     private val clearImageCache: () -> Unit = {},
-    private val previewIntervalMillis: Long = 1500,
-    private val previewAttempts: Int = 8,
 ) : ViewModel() {
     private data class Editor(
         val key: String = UUID.randomUUID().toString(),
@@ -59,7 +56,6 @@ class PersonalizationViewModel(
     private var generation = 0L
     private var readJob: Job? = null
     private var writeJob: Job? = null
-    private var previewJob: Job? = null
     private var pendingPhoto: PendingPhoto? = null
     private var writesDraft = false
     private val geometries = mutableMapOf<String, ImageGeometry>()
@@ -189,7 +185,6 @@ class PersonalizationViewModel(
                 persist()
             }
         readJob?.cancel()
-        previewJob?.cancel()
         val epoch = ++generation
         _uiState.update {
             it.copy(
@@ -398,7 +393,6 @@ class PersonalizationViewModel(
                         notice = if (context.uncertain) PersonalizationNotice.UNCERTAIN else null,
                     )
                 if (!context.dirty && !context.uncertain && document != null) {
-                    checkPreviews()
                     analyze()
                 }
                 drainPhoto()
@@ -442,7 +436,6 @@ class PersonalizationViewModel(
         target: DesignTemplate,
         clearSelections: Boolean,
     ) {
-        previewJob?.cancel()
         context.templateId = target.id
         if (clearSelections) {
             context.selections = emptyList()
@@ -461,8 +454,6 @@ class PersonalizationViewModel(
                 selectedZoneId = context.zoneId,
                 side = context.side,
                 dirty = context.dirty,
-                previews = null,
-                previewChecking = false,
                 analysis = null,
                 error = null,
                 notice = null,
@@ -702,7 +693,6 @@ class PersonalizationViewModel(
     }
 
     private fun changed(context: Editor) {
-        previewJob?.cancel()
         context.dirty = true
         persist()
         _uiState.update {
@@ -712,8 +702,6 @@ class PersonalizationViewModel(
                 dirty = true,
                 selectedZoneId = context.zoneId,
                 side = context.side,
-                previews = null,
-                previewChecking = false,
                 analysis = null,
                 error = null,
                 notice = null,
@@ -767,12 +755,10 @@ class PersonalizationViewModel(
         pendingPhoto = null
         val epoch = ++generation
         writesDraft = false
-        previewJob?.cancel()
         _uiState.update {
             it.copy(
                 busy = true,
                 uploading = true,
-                previewChecking = false,
                 error = null,
                 notice = null,
             )
@@ -829,10 +815,9 @@ class PersonalizationViewModel(
             )
         val epoch = ++generation
         readJob?.cancel()
-        previewJob?.cancel()
         writesDraft = true
         _uiState.update {
-            it.copy(busy = true, error = null, notice = null, previewChecking = false)
+            it.copy(busy = true, error = null, notice = null)
         }
         writeJob = viewModelScope.launch {
             try {
@@ -872,7 +857,6 @@ class PersonalizationViewModel(
                         notice = PersonalizationNotice.SAVED,
                     )
                 }
-                checkPreviews()
                 analyze()
             } catch (error: CancellationException) {
                 throw error
@@ -913,7 +897,6 @@ class PersonalizationViewModel(
         if (_uiState.value.busy || context.dirty || _uiState.value.conflict || context.uncertain)
             return
         val epoch = ++generation
-        previewJob?.cancel()
         writesDraft = true
         _uiState.update { it.copy(busy = true, error = null) }
         writeJob = viewModelScope.launch {
@@ -962,12 +945,10 @@ class PersonalizationViewModel(
                         dirty = false,
                         conflict = false,
                         uncertain = false,
-                        previews = null,
                         analysis = null,
                         notice = PersonalizationNotice.COPIED,
                     )
                 }
-                checkPreviews()
                 analyze()
             } catch (error: CancellationException) {
                 throw error
@@ -1032,55 +1013,6 @@ class PersonalizationViewModel(
                         else result.exceptionOrNull()?.let(::failure),
                 )
             }
-        }
-    }
-
-    fun checkPreviews() {
-        val context = editor ?: return
-        val id = context.designId ?: return
-        if (!visible || context.dirty || context.uncertain || previewJob?.isActive == true) return
-        val epoch = generation
-        _uiState.update {
-            it.copy(
-                previewChecking = true,
-                notice =
-                    it.notice.takeUnless { notice ->
-                        notice == PersonalizationNotice.PREVIEW_PENDING
-                    },
-            )
-        }
-        previewJob = viewModelScope.launch {
-            repeat(previewAttempts) {
-                val result = repository.previews(id)
-                if (!current(epoch, context) || context.dirty) return@launch
-                val previews = result.getOrNull()
-                if (previews == null) {
-                    _uiState.update {
-                        it.copy(previewChecking = false, error = failure(result.exceptionOrNull()))
-                    }
-                    return@launch
-                }
-                if (previews.version != context.baseVersion) {
-                    _uiState.update {
-                        it.copy(
-                            previewChecking = false,
-                            conflict = true,
-                            error = PersonalizationFailureReason.CONFLICT,
-                        )
-                    }
-                    return@launch
-                }
-                _uiState.update { it.copy(previews = previews) }
-                if (previews.ready) {
-                    _uiState.update { it.copy(previewChecking = false) }
-                    return@launch
-                }
-                delay(previewIntervalMillis)
-            }
-            if (current(epoch, context))
-                _uiState.update {
-                    it.copy(previewChecking = false, notice = PersonalizationNotice.PREVIEW_PENDING)
-                }
         }
     }
 
@@ -1167,11 +1099,6 @@ class PersonalizationViewModel(
         if (owner != null && currentOwner() == owner) repository.printImage(print)
         else Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
 
-    suspend fun resolvePreview(designId: String, side: DesignSide, expectedId: String) =
-        if (owner != null && currentOwner() == owner)
-            repository.previewImage(designId, side, expectedId)
-        else Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
-
     private fun acceptDocument(context: Editor, document: SavedDesign) {
         context.designId = document.id
         context.variantId = document.variantId
@@ -1206,7 +1133,6 @@ class PersonalizationViewModel(
         generation++
         readJob?.cancel()
         writeJob?.cancel()
-        previewJob?.cancel()
     }
 
     private fun suspendOperations() {

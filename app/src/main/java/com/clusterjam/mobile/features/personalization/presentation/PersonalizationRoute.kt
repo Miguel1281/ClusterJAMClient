@@ -128,7 +128,6 @@ fun PersonalizationRoute(
             moveBy = model::moveSelectedBy,
             rotateBy = model::rotateSelectedBy,
             center = model::centerSelected,
-            transformCommit = model::updateSelectedTransform,
             print = model::choosePrint,
             morePrints = model::loadMorePrints,
             upload = onPickPhoto,
@@ -136,7 +135,6 @@ fun PersonalizationRoute(
             save = model::save,
             copy = model::copyDesign,
             analyze = model::analyze,
-            previews = model::checkPreviews,
             addToCart =
                 if (onAddToCart != null) {
                     { variantId, designId, quantity ->
@@ -161,7 +159,6 @@ fun PersonalizationRoute(
             imageLoader,
             model::resolveArtwork,
             model::resolvePrint,
-            model::resolvePreview,
         ),
         cartAdding = cartAdding,
         cartFeedbackRes = cartFeedbackRes,

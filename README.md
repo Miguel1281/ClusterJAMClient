@@ -56,14 +56,18 @@ de desinstalar. Las capturas de revisión locales se guardan en `app/build/repor
 Desde el detalle del catálogo, **Personalizar esta prenda** abre el editor de la variante
 elegida. **Perfil → Mis diseños** permite retomar borradores, consultar diseños congelados
 y crear copias. El editor utiliza las zonas y tamaños de la plantilla; el contrato no
-admite posiciones libres. Incluye estampas, subida de PNG/JPG y vistas esquemáticas asíncronas.
+admite posiciones libres. Incluye estampas, subida de PNG/JPG y un esquema local del diseño.
+El tamaño, movimiento, giro y centrado se ajustan con botones; tocar una zona la selecciona.
+La personalización no consulta ni descarga vistas previas del servidor y permite continuar
+a la compra después de guardar el diseño, sin consultar periódicamente su generación.
 
 `features/personalization` separa API/repositorio, dominio y presentación. Reutiliza la sesión
 del cliente y el gateway configurado con `apiBaseUrl`; no requiere claves internas. El guardado
 respeta `If-Match`, conserva cambios al verificar la sesión y bloquea reenvíos de resultado
 incierto. Los enlaces de imágenes HTTPS son temporales y no reciben credenciales.
-Carrito, cotización, congelación para compra y checkout corresponden a Orders; este módulo
-todavía no ofrece ese recorrido. Las verificaciones específicas están en
+**Pagar** añade o actualiza el diseño en el carrito y abre el flujo de cotización y checkout
+de Orders.
+Las verificaciones específicas están en
 `PersonalizationApiContractTest`, `PersonalizationViewModelTest` y `PersonalizationPresentationTest`.
 
 ## Organización del proyecto

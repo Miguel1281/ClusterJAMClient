@@ -12,7 +12,6 @@ enum class PersonalizationNotice {
     SAVED,
     COPIED,
     OCCUPIED_ZONE,
-    PREVIEW_PENDING,
     UNCERTAIN,
     ROTATION_BLOCKED,
 }
@@ -41,8 +40,6 @@ data class PersonalizationUiState(
     val dirty: Boolean = false,
     val conflict: Boolean = false,
     val uncertain: Boolean = false,
-    val previews: DesignPreviews? = null,
-    val previewChecking: Boolean = false,
     val analysis: DesignAnalysis? = null,
     val error: PersonalizationFailureReason? = null,
     val notice: PersonalizationNotice? = null,
@@ -111,5 +108,5 @@ data class PersonalizationUiState(
                 !dirty &&
                 !conflict &&
                 !uncertain &&
-                (frozen || previews?.ready == true)
+                (frozen || (template?.active == true && selections.isNotEmpty()))
 }

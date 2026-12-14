@@ -230,14 +230,6 @@ class OrdersRoutesJvmTest {
                                 selections = listOf(Designs.selection),
                                 selectedZoneId = Designs.zoneId,
                                 dirty = false,
-                                previews =
-                                    DesignPreviews(
-                                        Designs.designId,
-                                        1,
-                                        true,
-                                        Designs.fileId,
-                                        Designs.owner,
-                                    ),
                             ),
                         actions =
                             DesignActions(

@@ -175,7 +175,6 @@ class PersonalizationRouteJvmTest {
         )
         compose.onNodeWithTag("designCard").performClick()
         compose.waitForIdle()
-        compose.runOnIdle { vm.checkPreviews() }
         compose.waitForIdle()
 
         compose.onNodeWithTag("addDesignToCart").performClick()
@@ -207,7 +206,6 @@ class PersonalizationRouteJvmTest {
         compose.waitForIdle()
         compose.onNodeWithTag("designCard").performClick()
         compose.waitForIdle()
-        compose.runOnIdle { vm.checkPreviews() }
         compose.waitForIdle()
         nextResult = Result.failure(OrdersFailure(OrdersFailureReason.CONFLICT))
         compose.onNodeWithTag("addDesignToCart").performClick()
