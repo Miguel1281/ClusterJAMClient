@@ -38,7 +38,6 @@ abstract class GenerateDebugNetworkSecurityConfig : DefaultTask() {
     <domain-config cleartextTrafficPermitted="${allowHttp.get()}">
         <domain includeSubdomains="false">$host</domain>
         <trust-anchors>
-            <certificates src="@raw/cluster_jam_ca" />
             <certificates src="system" />
         </trust-anchors>
     </domain-config>

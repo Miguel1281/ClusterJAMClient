@@ -8,10 +8,10 @@ on:
     workflow_dispatch:
         inputs:
             API_BASE_URL:
-                description: "Gateway URL reachable by the phone (e.g. https://192.168.1.77/ or http://192.168.1.50:8000/)"
+                description: "Gateway URL reachable by the phone (e.g. https://api.clusterjam.tech/)"
                 required: true
                 type: string
-                default: "https://192.168.1.77/"
+                default: "https://api.clusterjam.tech/"
 
 permissions:
     contents: read
