@@ -58,6 +58,28 @@ class PaymentFeedbackJvmTest {
     }
 
     @Test
+    fun continueAppearsOnlyAfterServerConfirmationAndCompletesThePaymentFlow() {
+        var state by
+            mutableStateOf(PaymentUiState(summary = pending, loading = false, confirming = true))
+        var completed = 0
+        compose.setContent {
+            ClusterJAMClientTheme {
+                PaymentScreen(state, {}, {}, {}, onDone = { completed++ })
+            }
+        }
+        node(R.string.payment_continue).assertDoesNotExist()
+        compose.runOnIdle {
+            state =
+                state.copy(
+                    summary = pending.copy(status = PaymentStatus.PAGADO),
+                    confirming = false,
+                )
+        }
+        node(R.string.payment_continue).assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, completed) }
+    }
+
+    @Test
     fun paymentShowsExplicitErrorsAndExplainsUnavailablePaymentOptions() {
         var state by
             mutableStateOf(PaymentUiState(summary = pending, loading = false, unavailable = true))

@@ -43,6 +43,33 @@ class PurchaseFlowViewModelTest {
     private var currentNow = 1_700_000_000_000L
 
     @Test
+    fun payNowReusesTheExistingLineAndUpdatesTheChosenQuantityBeforeQuoting() = runTest {
+        val orders = FakeOrdersRepository()
+        val vm =
+            CartViewModel(
+                orders,
+                FakePersonalizationRepository(userId, variantId, designId, revisionHex),
+                FakeProfileRepository(addressId, secondAddressId),
+                authenticatedAuth(),
+                nowMillis = { currentNow },
+            )
+        vm.onVisible()
+        advanceUntilIdle()
+        val added = vm.addDesignToCart(variantId, designId, 2).getOrThrow()
+        val reused = vm.addDesignToCart(variantId, designId, 2, reuseExisting = true).getOrThrow()
+        assertEquals(added.version, reused.version)
+        assertEquals(1, reused.items.size)
+        val changed = vm.addDesignToCart(variantId, designId, 3, reuseExisting = true).getOrThrow()
+        assertEquals(1, changed.items.size)
+        assertEquals(3, changed.items.single().quantity)
+        assertEquals(added.version + 1, changed.version)
+        vm.requestQuote()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.quote)
+        vm.onHidden()
+    }
+
+    @Test
     fun cartToCheckoutReusesIdempotencyKeyOnRetryAndHandlesMutations() = runTest {
         val auth = authenticatedAuth()
         val orders = FakeOrdersRepository()
@@ -192,6 +219,35 @@ class PurchaseFlowViewModelTest {
         advanceUntilIdle()
         assertNull(vm.uiState.value.cart)
         assertTrue(vm.resolveDesignPreview(designId, artifactId).isFailure)
+    }
+
+    @Test
+    fun orderDetailKeepsPollingUntilTheRequestedPaymentBecomesAvailable() = runTest {
+        val orders = FakeOrdersRepository()
+        orders.currentOrder =
+            sampleOrder(version = 0, step = OrderSagaStep.ESPERANDO_PAGO, paymentId = null)
+        val vm =
+            OrderDetailViewModel(
+                orders,
+                object : OrderUpdatesClient {
+                    override fun observeOrder(orderId: String): Flow<OrderUpdateNotice> =
+                        MutableSharedFlow()
+                },
+                authenticatedAuth(),
+                pollIntervalMillis = 50L,
+                maxPollAttempts = 3,
+            )
+        vm.load(orderId)
+        vm.onVisible()
+        advanceTimeBy(60L)
+        assertTrue(vm.uiState.value.order!!.isTransitional)
+        assertFalse(vm.uiState.value.order!!.canPay)
+        orders.currentOrder =
+            sampleOrder(version = 1, step = OrderSagaStep.ESPERANDO_PAGO, paymentId = paymentId)
+        advanceTimeBy(60L)
+        assertTrue(vm.uiState.value.order!!.canPay)
+        assertEquals(paymentId, vm.uiState.value.order!!.paymentId)
+        vm.onHidden()
     }
 
     @Test
@@ -925,6 +981,9 @@ class PurchaseFlowViewModelTest {
 
         override suspend fun template(id: String) =
             Result.failure<DesignTemplate>(UnsupportedOperationException())
+
+        override suspend fun sourceGeometry(selection: DesignSelection) =
+            Result.success(ImageGeometry(1000, 1000))
 
         override suspend fun prints(cursor: String?) =
             Result.success(DesignPage<PrintArtwork>(emptyList()))

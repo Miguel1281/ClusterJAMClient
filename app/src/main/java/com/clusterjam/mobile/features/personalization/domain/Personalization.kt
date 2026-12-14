@@ -116,17 +116,7 @@ data class PrintArtwork(
     val surchargeCents: Long = 0L,
     val thumbnailWidthPx: Int? = null,
     val thumbnailHeightPx: Int? = null,
-) {
-    fun geometry(): ImageGeometry? =
-        if (
-            thumbnailWidthPx != null &&
-                thumbnailHeightPx != null &&
-                thumbnailWidthPx > 0 &&
-                thumbnailHeightPx > 0
-        )
-            ImageGeometry(thumbnailWidthPx, thumbnailHeightPx)
-        else null
-}
+)
 
 data class DesignSelection(
     val zoneId: String,
@@ -160,16 +150,11 @@ data class SavedDesign(
 
 data class DesignRevision(val design: SavedDesign, val etag: String)
 
-data class OriginalImage(val id: String, val ownerId: String, val width: Int, val height: Int) {
-    fun geometry(): ImageGeometry? =
-        if (width > 0 && height > 0) ImageGeometry(width, height) else null
-}
+data class OriginalImage(val id: String, val ownerId: String, val width: Int, val height: Int)
 
 class UploadImage(
     val bytes: ByteArray,
     val mimeType: String,
-    val widthPx: Int? = null,
-    val heightPx: Int? = null,
 ) {
     override fun toString() = "UploadImage(redacted)"
 }
@@ -254,6 +239,8 @@ interface PersonalizationRepository {
     ): Result<DesignPage<TemplateHeader>>
 
     suspend fun template(id: String): Result<DesignTemplate>
+
+    suspend fun sourceGeometry(selection: DesignSelection): Result<ImageGeometry>
 
     suspend fun prints(cursor: String? = null): Result<DesignPage<PrintArtwork>>
 

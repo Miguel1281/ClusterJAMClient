@@ -273,6 +273,16 @@ fun PaymentScreen(
                     }
                 }
             }
+            if (!state.loading && paid) {
+                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                        PrimaryButton(
+                            text = stringResource(R.string.payment_continue),
+                            onClick = onDone,
+                        )
+                    }
+                }
+            }
             if (!state.loading && pending && !state.confirming) {
                 Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
                     Column(

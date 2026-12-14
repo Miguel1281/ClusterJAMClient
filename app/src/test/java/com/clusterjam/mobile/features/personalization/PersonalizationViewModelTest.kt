@@ -45,6 +45,9 @@ class PersonalizationViewModelTest {
 
         override suspend fun template(id: String) = Result.success(Designs.template)
 
+        override suspend fun sourceGeometry(selection: DesignSelection) =
+            Result.success(ImageGeometry(1000, 1000))
+
         override suspend fun prints(cursor: String?) =
             Result.success(DesignPage(listOf(Designs.print)))
 

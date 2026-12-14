@@ -15,6 +15,7 @@ import com.clusterjam.mobile.features.orders.domain.OrdersFailureReason
 import com.clusterjam.mobile.features.personalization.domain.*
 import com.clusterjam.mobile.features.personalization.presentation.*
 import com.clusterjam.mobile.testutils.FakeAuthRepository
+import kotlinx.coroutines.CompletableDeferred
 import okhttp3.*
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
@@ -56,6 +57,8 @@ class PersonalizationRouteJvmTest {
         photo: () -> Unit = {},
         onAddToCart: (suspend (String, String, Int) -> Result<Unit>)? = null,
         onOpenCart: (() -> Unit)? = null,
+        onPayNow: (suspend (String, String, Int) -> Result<Unit>)? = null,
+        onOpenCheckout: (() -> Unit)? = null,
     ) {
         val client =
             OkHttpClient.Builder()
@@ -81,6 +84,8 @@ class PersonalizationRouteJvmTest {
                         photo,
                         onAddToCart = onAddToCart,
                         onOpenCart = onOpenCart,
+                        onPayNow = onPayNow,
+                        onOpenCheckout = onOpenCheckout,
                     )
                 }
             }
@@ -106,7 +111,7 @@ class PersonalizationRouteJvmTest {
     }
 
     @Test
-    fun libraryNavigationLoadsTheEditorAndConnectsSaveCopyAnalysisAndPhotoActions() {
+    fun libraryNavigationLoadsAutomaticEstimateAndConnectsSaveAndPhotoActions() {
         val repo = DesignRepositoryFake()
         val vm = model(repo)
         vm.openLibrary()
@@ -115,10 +120,9 @@ class PersonalizationRouteJvmTest {
         show(vm, back = { back = true }, photo = { picked = true })
         compose.onNodeWithTag("designCard").performClick()
         compose.onNodeWithTag("saveDesign").assertIsNotEnabled()
-        click(R.string.design_analyze)
         compose.runOnIdle { assertNotNull(vm.uiState.value.analysis) }
-        click(R.string.design_copy)
-        compose.runOnIdle { assertEquals(1, repo.copies) }
+        compose.onNodeWithText(label(R.string.design_analyze)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.design_copy)).assertDoesNotExist()
         click(R.string.design_upload)
         assertTrue(picked)
         click(R.string.design_remove)
@@ -210,6 +214,43 @@ class PersonalizationRouteJvmTest {
         compose.waitForIdle()
         compose.onNodeWithText(label(R.string.design_go_to_cart)).performClick()
         assertEquals(2, openedCart)
+    }
+
+    @Test
+    fun payNowSubmitsTheSavedDesignOnceAndOpensCheckoutAfterSuccess() {
+        val repo = DesignRepositoryFake()
+        val vm = model(repo)
+        vm.openLibrary()
+        val pending = CompletableDeferred<Result<Unit>>()
+        var submitted = 0
+        var opened = 0
+        show(
+            vm,
+            onAddToCart = { _, _, _ ->
+                fail("Wrong action")
+                Result.success(Unit)
+            },
+            onPayNow = { variant, design, quantity ->
+                assertEquals(Designs.variant, variant)
+                assertEquals(Designs.designId, design)
+                assertEquals(1, quantity)
+                submitted++
+                pending.await()
+            },
+            onOpenCheckout = { opened++ },
+        )
+        compose.onNodeWithTag("designCard").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("payForDesign").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("payForDesign").assertIsNotEnabled()
+        compose.onNodeWithTag("addDesignToCart").assertIsNotEnabled()
+        assertEquals(1, submitted)
+        assertEquals(0, opened)
+        compose.runOnIdle { pending.complete(Result.success(Unit)) }
+        compose.waitForIdle()
+        assertEquals(1, opened)
+        assertFalse(vm.resumable(Designs.owner))
     }
 
     @Test

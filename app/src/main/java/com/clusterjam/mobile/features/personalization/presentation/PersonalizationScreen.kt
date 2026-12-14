@@ -56,7 +56,6 @@ class DesignActions(
     val rotateBy: (Double) -> Unit = {},
     val center: () -> Unit = {},
     val transformCommit: (ImageTransform) -> Unit = {},
-    val reportGeometry: (String, Int, Int) -> Unit = { _, _, _ -> },
     val print: (PrintArtwork) -> Unit = {},
     val morePrints: () -> Unit = {},
     val upload: () -> Unit = {},
@@ -67,6 +66,7 @@ class DesignActions(
     val previews: () -> Unit = {},
     val addToCart: ((variantId: String, designId: String, quantity: Int) -> Unit)? = null,
     val openCart: (() -> Unit)? = null,
+    val payNow: ((variantId: String, designId: String, quantity: Int) -> Unit)? = null,
 )
 
 class DesignImages(
@@ -640,7 +640,6 @@ private fun Editor(
                         onZone = actions.zone,
                         onMove = actions.move,
                         onTransformCommit = actions.transformCommit,
-                        onImageGeometry = actions.reportGeometry,
                     )
                     Spacer(Modifier.height(6.dp))
                     Muted(stringResource(R.string.design_schematic), small = true)
@@ -686,7 +685,16 @@ private fun Editor(
                                     zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
                                 Spacer(Modifier.height(10.dp))
 
-                                if (transform != null) {
+                                if (state.editable && state.selectedGeometry == null) {
+                                    Text(stringResource(R.string.design_geometry_unavailable))
+                                    TextButton(onClick = actions.reload) {
+                                        Text(stringResource(R.string.design_retry))
+                                    }
+                                }
+                                if (
+                                    transform != null &&
+                                        (state.frozen || state.selectedGeometry != null)
+                                ) {
                                     Text(
                                         stringResource(
                                             R.string.design_real_size_rotation,
@@ -914,9 +922,6 @@ private fun Editor(
                                             images.loader,
                                             { images.print(print) },
                                             Modifier.fillMaxWidth().height(76.dp),
-                                            onIntrinsicSize = { w, h ->
-                                                actions.reportGeometry(print.versionId, w, h)
-                                            },
                                         )
                                         Text(
                                             print.name,
@@ -1277,8 +1282,10 @@ private fun SavedDesignSection(
                 }
         }
         if (!state.dirty && !state.conflict && !state.uncertain) {
-            TextButton(onClick = actions.analyze, enabled = !state.busy) {
-                Text(stringResource(R.string.design_analyze))
+            if (state.analysis == null) {
+                TextButton(onClick = actions.analyze, enabled = !state.busy) {
+                    Text(stringResource(R.string.design_analyze))
+                }
             }
             state.analysis?.let { analysis ->
                 Text(
@@ -1290,13 +1297,14 @@ private fun SavedDesignSection(
                 )
                 Muted(stringResource(R.string.design_estimate_hint), small = true)
             }
-            OutlinedButton(
-                onClick = actions.copy,
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.design_copy))
-            }
+            if (state.frozen)
+                OutlinedButton(
+                    onClick = actions.copy,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.design_copy))
+                }
         }
     }
 }
@@ -1351,6 +1359,7 @@ private fun EditorBottomBarContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Text(stringResource(R.string.design_quantity_label), modifier = Modifier.weight(1f))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1379,7 +1388,9 @@ private fun EditorBottomBarContent(
                     Text("+")
                 }
             }
-            Button(
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
                 onClick = {
                     actions.addToCart.invoke(savedDesign.variantId, savedDesign.id, cartQuantity)
                 },
@@ -1387,18 +1398,23 @@ private fun EditorBottomBarContent(
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("addDesignToCart"),
                 shape = RoundedCornerShape(14.dp),
             ) {
-                Text(
-                    stringResource(
-                        if (cartAdding) R.string.design_adding_to_cart
-                        else R.string.design_add_to_cart,
-                    ),
-                )
+                Text(stringResource(R.string.design_add_to_cart))
+            }
+            actions.payNow?.let { pay ->
+                Button(
+                    onClick = { pay(savedDesign.variantId, savedDesign.id, cartQuantity) },
+                    enabled = !cartAdding && !state.busy,
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("payForDesign"),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text(stringResource(R.string.design_pay_now))
+                }
             }
         }
         if (showReviewButton && state.canReview) {
             OutlinedButton(
                 onClick = actions.openReview,
-                enabled = !state.busy,
+                enabled = !state.busy && !cartAdding,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("reviewDesign"),
                 shape = RoundedCornerShape(14.dp),
             ) {

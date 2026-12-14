@@ -78,6 +78,28 @@ class PersonalizationApiContractTest {
     }
 
     @Test
+    fun sourceGeometryReadsOriginalDimensionsForEitherKindOfSelection() = runBlocking {
+        MockWebServer().use { server ->
+            val repository = repo(server)
+            val photo = Designs.selection.copy(printVersionId = null, fileId = Designs.fileId)
+            for (selection in listOf(photo, Designs.selection)) {
+                server.enqueue(response("""{"widthPx":800,"heightPx":1200}"""))
+                assertEquals(
+                    ImageGeometry(800, 1200),
+                    repository.sourceGeometry(selection).getOrThrow(),
+                )
+                val request = server.takeRequest()
+                assertEquals("/api/v1/designs/source-geometry", request.path)
+                assertEquals("Bearer customer-only", request.getHeader("Authorization"))
+                val row = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+                val field = if (selection == photo) "fileId" else "printVersionId"
+                assertEquals(setOf("zoneId", "zoneSizeId", field), row.keySet())
+                assertEquals(selection.fileId ?: selection.printVersionId, row.get(field).asString)
+            }
+        }
+    }
+
+    @Test
     fun invalidSourcesAndWeakEtagsNeverReachTheNetwork() = runBlocking {
         MockWebServer().use { server ->
             val repo = repo(server)
@@ -194,6 +216,8 @@ class PersonalizationApiContractTest {
         assertTrue(allowed("prints/${Designs.printId}", "GET"))
         assertTrue(allowed("designs", "GET"))
         assertTrue(allowed("designs", "POST"))
+        assertTrue(allowed("designs/source-geometry", "POST"))
+        assertFalse(allowed("designs/source-geometry"))
         assertTrue(allowed("designs/${Designs.designId}", "GET"))
         assertTrue(allowed("designs/${Designs.designId}", "PUT"))
         assertTrue(allowed("designs/${Designs.designId}/copies", "POST"))

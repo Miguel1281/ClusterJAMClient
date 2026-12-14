@@ -33,6 +33,12 @@ interface PersonalizationApi {
         @Query("limit") limit: Int = 20,
     ): Call<JsonObject>
 
+    @POST("api/v1/designs/source-geometry")
+    fun sourceGeometry(
+        @Header("Authorization") auth: String,
+        @Body selection: JsonObject,
+    ): Call<JsonObject>
+
     @GET("api/v1/designs")
     fun designs(
         @Header("Authorization") auth: String,

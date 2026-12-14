@@ -48,7 +48,7 @@
     <string name="design_check_preview">Consultar vistas previas</string>
     <string name="design_save_preview">Guarda los cambios para actualizar las vistas previas.</string>
     <string name="design_preview_pending">Tus vistas aún se están preparando. Puedes volver a consultarlas en unos momentos.</string>
-    <string name="design_analyze">Consultar calidad y estimación</string>
+    <string name="design_analyze">Reintentar calidad y estimación</string>
     <string name="design_estimate">Personalización estimada: %1$s</string>
     <string name="design_estimate_hint">Estimación orientativa. El precio final se confirma al revisar el pedido.</string>
     <string name="design_resolution_warning">Una imagen tiene resolución insuficiente para el tamaño elegido. Prueba una imagen más grande o un estampado más pequeño.</string>
@@ -63,6 +63,7 @@
     <string name="design_close">Cerrar</string>
     <string name="design_conflict">El diseño cambió desde otro lugar. Consulta la versión actual antes de seguir.</string>
     <string name="design_load_current">Cargar versión actual</string>
+    <string name="design_geometry_unavailable">Vuelve a consultar las medidas del original para ajustar el tamaño.</string>
     <string name="design_retry">Volver a consultar</string>
     <string name="design_uncertain">No pudimos confirmar el resultado. Revisa tus diseños antes de repetir la operación.</string>
     <string name="design_error_network">No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.</string>

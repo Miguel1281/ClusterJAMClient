@@ -41,6 +41,7 @@ class PersonalizationScreenJvmTest {
             template = template,
             selectedZoneId = Designs.zoneId,
             selections = listOf(Designs.selection),
+            imageGeometries = mapOf(Designs.printVersion to ImageGeometry(1000, 1000)),
             prints = listOf(Designs.print),
             dirty = true,
         )
@@ -283,26 +284,26 @@ class PersonalizationScreenJvmTest {
     }
 
     @Test
-    fun analysisIsAnEstimateAndWarnsAboutInsufficientResolution() {
-        var analyzed = false
-        var copied = false
+    fun analysisIsAutomaticWithRetryAndDraftsRemainEditableWithoutCopying() {
+        var state by mutableStateOf(editor.copy(saved = Designs.design, dirty = false))
         show(
-            {
-                editor.copy(
-                    saved = Designs.design,
-                    dirty = false,
-                    analysis = DesignAnalysis(Designs.designId, 1, 1000, listOf("INSUFFICIENT")),
-                )
-            },
-            DesignActions(analyze = { analyzed = true }, copy = { copied = true }),
+            { state },
+            DesignActions(
+                analyze = {
+                    state =
+                        state.copy(
+                            analysis =
+                                DesignAnalysis(Designs.designId, 1, 1000, listOf("INSUFFICIENT")),
+                        )
+                },
+            ),
         )
         click(R.string.design_analyze)
-        assertTrue(analyzed)
+        compose.onNodeWithText(label(R.string.design_analyze)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.design_copy)).assertDoesNotExist()
         scroll(label(R.string.design_estimate_hint))
         compose.onNodeWithText(label(R.string.design_estimate_hint)).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.design_resolution_warning)).assertIsDisplayed()
-        click(R.string.design_copy)
-        assertTrue(copied)
     }
 
     @Test
@@ -682,6 +683,7 @@ class PersonalizationScreenJvmTest {
                     templateOptions = listOf(opt1, opt2),
                     selectedZoneId = Designs.zoneId,
                     selections = listOf(selFront, selBack),
+                    imageGeometries = mapOf(Designs.printVersion to ImageGeometry(1000, 1000)),
                     prints = listOf(Designs.print),
                     dirty = true,
                     notice = PersonalizationNotice.ROTATION_BLOCKED,
