@@ -107,7 +107,6 @@ class PersonalizationViewModelTest {
             auth,
             PersonalizationImageReader { Result.success(UploadImage(byteArrayOf(1), "image/png")) },
             saved,
-            previewAttempts = 1,
         )
 
     @Test
@@ -219,7 +218,7 @@ class PersonalizationViewModelTest {
     }
 
     @Test
-    fun stalePreviewsAndFrozenDesignsNeverEnableEditing() = runTest {
+    fun frozenDesignsNeverEnableEditing() = runTest {
         val repo = Repository()
         repo.document = repo.document.copy(status = DesignStatus.CONGELADO)
         val model = vm(repo)
@@ -229,14 +228,12 @@ class PersonalizationViewModelTest {
         model.choosePrint(Designs.print)
         model.save()
         assertEquals(0, repo.writes)
-        repo.previewVersion = 2
-        model.checkPreviews()
-        assertTrue(model.uiState.value.conflict)
+        assertTrue(model.uiState.value.readyForCart)
         model.onHidden()
     }
 
     @Test
-    fun aRejectedPhotoStopsThePreviousPreviewWaitAndAllowsManualRefresh() = runTest {
+    fun aRejectedPhotoKeepsTheSavedDesignAvailableWithoutPreviews() = runTest {
         val repo = Repository().apply { previewsReady = false }
         val model =
             PersonalizationViewModel(
@@ -250,14 +247,11 @@ class PersonalizationViewModelTest {
             )
         model.openDesign(Designs.designId)
         model.onVisible()
-        assertTrue(model.uiState.value.previewChecking)
+        assertTrue(model.uiState.value.readyForCart)
         assertTrue(model.beginPhotoPick())
         model.onPhotoPicked("content://photos/rejected")
         assertEquals(PersonalizationFailureReason.INVALID_IMAGE, model.uiState.value.error)
-        assertFalse(model.uiState.value.previewChecking)
-        repo.previewsReady = true
-        model.checkPreviews()
-        assertTrue(model.uiState.value.previews?.ready == true)
+        assertTrue(model.uiState.value.readyForCart)
         model.onHidden()
     }
 

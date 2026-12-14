@@ -132,7 +132,6 @@ class PersonalizationPresentationTest {
             loader,
             { signed(it.fileId ?: "version") },
             { signed(it.thumbnailId) },
-            { _, _, id -> signed(id) },
         )
     }
 

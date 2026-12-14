@@ -38,7 +38,7 @@
     <string name="design_large">Grande</string>
     <string name="design_more">Cargar más</string>
     <string name="design_artwork">Estampa elegida</string>
-    <string name="design_schematic">Representación esquemática y aproximada. Mantén pulsada una estampa para moverla entre las zonas disponibles.</string>
+    <string name="design_schematic">Representación esquemática y aproximada. Selecciona una zona para ajustar la imagen con los botones.</string>
     <string name="design_image_placeholder">···</string>
     <string name="design_image_unavailable">Imagen no disponible</string>
     <string name="design_preview_heading">Revisa tu diseño</string>
@@ -98,7 +98,7 @@
     <string name="design_nudge_down">Mover abajo</string>
     <string name="design_nudge_left">Mover izquierda</string>
     <string name="design_nudge_right">Mover derecha</string>
-    <string name="design_adjust_hint">Mueve y ajusta dentro de la zona</string>
+    <string name="design_adjust_hint">Usa los botones para mover, cambiar el tamaño y girar la imagen</string>
     <string name="design_rotation_blocked">No puedes girar más sin salir de la zona. Reduce el tamaño o céntrala.</string>
     <string name="design_review_button">Revisar diseño</string>
     <string name="design_review_title">Revisar diseño</string>

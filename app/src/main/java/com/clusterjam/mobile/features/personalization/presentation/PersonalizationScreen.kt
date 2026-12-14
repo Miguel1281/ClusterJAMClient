@@ -55,7 +55,6 @@ class DesignActions(
     val moveBy: (Double, Double) -> Unit = { _, _ -> },
     val rotateBy: (Double) -> Unit = {},
     val center: () -> Unit = {},
-    val transformCommit: (ImageTransform) -> Unit = {},
     val print: (PrintArtwork) -> Unit = {},
     val morePrints: () -> Unit = {},
     val upload: () -> Unit = {},
@@ -63,7 +62,6 @@ class DesignActions(
     val save: () -> Unit = {},
     val copy: () -> Unit = {},
     val analyze: () -> Unit = {},
-    val previews: () -> Unit = {},
     val addToCart: ((variantId: String, designId: String, quantity: Int) -> Unit)? = null,
     val openCart: (() -> Unit)? = null,
     val payNow: ((variantId: String, designId: String, quantity: Int) -> Unit)? = null,
@@ -75,9 +73,6 @@ class DesignImages(
         Result.failure(IllegalStateException())
     },
     val print: suspend (PrintArtwork) -> Result<SignedDesignImage> = {
-        Result.failure(IllegalStateException())
-    },
-    val preview: suspend (String, DesignSide, String) -> Result<SignedDesignImage> = { _, _, _ ->
         Result.failure(IllegalStateException())
     },
 )
@@ -153,7 +148,7 @@ fun PersonalizationScreen(
                     }
                 }
             } else if (!state.editor) {
-                Library(state, actions, images)
+                Library(state, actions)
             } else {
                 when (state.step) {
                     EditorStep.CHOOSE_TEMPLATE -> TemplateChooser(state, actions)
@@ -197,7 +192,7 @@ fun PersonalizationScreen(
 }
 
 @Composable
-private fun Library(state: PersonalizationUiState, actions: DesignActions, images: DesignImages) {
+private fun Library(state: PersonalizationUiState, actions: DesignActions) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(24.dp),
@@ -264,22 +259,12 @@ private fun Library(state: PersonalizationUiState, actions: DesignActions, image
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val preview = design.frontPreviewId
-                        if (preview != null)
-                            DesignImage(
-                                "${design.id}:$preview",
-                                stringResource(R.string.design_preview),
-                                images.loader,
-                                { images.preview(design.id, DesignSide.FRONT, preview) },
-                                Modifier.fillMaxSize().padding(6.dp),
-                            )
-                        else
-                            Icon(
-                                painterResource(R.drawable.ic_tshirt),
-                                null,
-                                Modifier.size(30.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Icon(
+                            painterResource(R.drawable.ic_tshirt),
+                            null,
+                            Modifier.size(30.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     Column(
                         Modifier.weight(1f),
@@ -535,7 +520,6 @@ private fun Editor(
     cartAdding: Boolean = false,
     cartFeedbackRes: Int? = null,
 ) {
-    var showPreview by remember(state.saved?.id) { mutableStateOf(false) }
     var cartQuantity by remember(state.saved?.id) { mutableIntStateOf(1) }
     if (
         !state.dirty &&
@@ -598,7 +582,7 @@ private fun Editor(
                     }
                 }
 
-                // Segmented Frente / Espalda + Interactive DesignBoard
+                // Segmented Frente / Espalda and zone selection
                 item {
                     Row(
                         Modifier.fillMaxWidth()
@@ -638,8 +622,6 @@ private fun Editor(
                         imageLoader = images.loader,
                         resolve = images.artwork,
                         onZone = actions.zone,
-                        onMove = actions.move,
-                        onTransformCommit = actions.transformCommit,
                     )
                     Spacer(Modifier.height(6.dp))
                     Muted(stringResource(R.string.design_schematic), small = true)
@@ -958,7 +940,7 @@ private fun Editor(
 
             if (state.saved != null) {
                 item {
-                    SavedDesignSection(state, actions) { showPreview = true }
+                    SavedDesignSection(state, actions)
                 }
             }
         }
@@ -974,7 +956,6 @@ private fun Editor(
             showReviewButton = true,
         )
     }
-    if (showPreview) PreviewDialog(state, images) { showPreview = false }
 }
 
 @Composable
@@ -985,7 +966,6 @@ private fun ReviewDesign(
     cartAdding: Boolean = false,
     cartFeedbackRes: Int? = null,
 ) {
-    var showPreview by remember(state.saved?.id) { mutableStateOf(false) }
     var cartQuantity by remember(state.saved?.id) { mutableIntStateOf(1) }
     val template = state.template
     Column(Modifier.fillMaxSize()) {
@@ -1017,7 +997,6 @@ private fun ReviewDesign(
                                 imageLoader = images.loader,
                                 resolve = images.artwork,
                                 onZone = {},
-                                onMove = { _, _ -> },
                                 sideOverride = DesignSide.FRONT,
                                 interactive = false,
                                 boardHeight = 190.dp,
@@ -1037,7 +1016,6 @@ private fun ReviewDesign(
                                 imageLoader = images.loader,
                                 resolve = images.artwork,
                                 onZone = {},
-                                onMove = { _, _ -> },
                                 sideOverride = DesignSide.BACK,
                                 interactive = false,
                                 boardHeight = 190.dp,
@@ -1173,7 +1151,7 @@ private fun ReviewDesign(
 
                 if (state.saved != null) {
                     item {
-                        SavedDesignSection(state, actions) { showPreview = true }
+                        SavedDesignSection(state, actions)
                     }
                 }
 
@@ -1208,7 +1186,6 @@ private fun ReviewDesign(
             }
         }
     }
-    if (showPreview) PreviewDialog(state, images) { showPreview = false }
 }
 
 @Composable
@@ -1251,36 +1228,9 @@ private fun ZoneInfoBanner(zone: PrintZone) {
 private fun SavedDesignSection(
     state: PersonalizationUiState,
     actions: DesignActions,
-    onShowPreview: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Text(
-            stringResource(R.string.design_preview_heading),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        when {
-            state.dirty -> Muted(stringResource(R.string.design_save_preview))
-            state.previewChecking -> {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Muted(stringResource(R.string.design_preview_generating))
-            }
-            state.previews?.ready == true && !state.conflict && !state.uncertain ->
-                OutlinedButton(
-                    onClick = onShowPreview,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.design_view_preview))
-                }
-            else ->
-                OutlinedButton(
-                    onClick = actions.previews,
-                    enabled = !state.uncertain && !state.conflict && !state.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.design_check_preview))
-                }
-        }
         if (!state.dirty && !state.conflict && !state.uncertain) {
             if (state.analysis == null) {
                 TextButton(onClick = actions.analyze, enabled = !state.busy) {
@@ -1514,48 +1464,6 @@ private fun MoveMenu(state: PersonalizationUiState, actions: DesignActions) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PreviewDialog(
-    state: PersonalizationUiState,
-    images: DesignImages,
-    onDismiss: () -> Unit,
-) {
-    var side by remember { mutableStateOf(DesignSide.FRONT) }
-    val previews = state.previews ?: return
-    val design = state.saved ?: return
-    val id = if (side == DesignSide.FRONT) previews.frontId else previews.backId
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.design_preview)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DesignSide.entries.forEach { s ->
-                        FilterChip(
-                            selected = s == side,
-                            onClick = { side = s },
-                            label = { Text(sideLabel(s)) },
-                        )
-                    }
-                }
-                if (id != null)
-                    DesignImage(
-                        "${design.id}:$id",
-                        stringResource(R.string.design_preview),
-                        images.loader,
-                        { images.preview(design.id, side, id) },
-                        Modifier.fillMaxWidth().height(280.dp),
-                    )
-                Muted(stringResource(R.string.design_schematic), small = true)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.design_close)) }
-        },
-    )
-}
-
 @Composable
 private fun DesignFeedback(state: PersonalizationUiState) {
     val error = state.error
@@ -1586,7 +1494,6 @@ private fun DesignFeedback(state: PersonalizationUiState) {
             notice == PersonalizationNotice.SAVED -> R.string.design_saved
             notice == PersonalizationNotice.COPIED -> R.string.design_copied
             notice == PersonalizationNotice.OCCUPIED_ZONE -> R.string.design_occupied
-            notice == PersonalizationNotice.PREVIEW_PENDING -> R.string.design_preview_pending
             notice == PersonalizationNotice.ROTATION_BLOCKED -> R.string.design_rotation_blocked
             else -> R.string.design_frozen_hint
         }

@@ -262,25 +262,15 @@ class PersonalizationScreenJvmTest {
     }
 
     @Test
-    fun previewsCanBeRefreshedViewedOnBothSidesAndClosed() {
-        var refresh = false
-        var state by mutableStateOf(editor.copy(saved = Designs.design, dirty = false))
-        show({ state }, DesignActions(previews = { refresh = true }))
-        click(R.string.design_check_preview)
-        assertTrue(refresh)
-        compose.runOnIdle {
-            state =
-                state.copy(
-                    previews =
-                        DesignPreviews(Designs.designId, 1, true, Designs.fileId, Designs.owner),
-                )
-        }
-        click(R.string.design_view_preview)
-        compose.onNodeWithText(label(R.string.design_preview)).assertExists()
-        compose.onAllNodesWithText(label(R.string.design_back_side)).onLast().performClick()
-        compose.onAllNodesWithText(label(R.string.design_front)).onLast().performClick()
-        compose.onNodeWithText(label(R.string.design_close)).performClick()
-        compose.onNodeWithText(label(R.string.design_close)).assertDoesNotExist()
+    fun savedDesignCanBePurchasedWithoutPreviewControls() {
+        show(
+            { editor.copy(saved = Designs.design, dirty = false) },
+            DesignActions(addToCart = { _, _, _ -> }, payNow = { _, _, _ -> }),
+        )
+        compose.onNodeWithText(label(R.string.design_check_preview)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.design_view_preview)).assertDoesNotExist()
+        compose.onNodeWithTag("addDesignToCart").assertIsEnabled()
+        compose.onNodeWithTag("payForDesign").assertIsEnabled()
     }
 
     @Test
@@ -373,7 +363,6 @@ class PersonalizationScreenJvmTest {
                 PersonalizationNotice.SAVED to R.string.design_saved,
                 PersonalizationNotice.COPIED to R.string.design_copied,
                 PersonalizationNotice.OCCUPIED_ZONE to R.string.design_occupied,
-                PersonalizationNotice.PREVIEW_PENDING to R.string.design_preview_pending,
             )) {
             compose.runOnIdle { state = PersonalizationUiState(notice = notice) }
             compose.onNodeWithText(label(message)).assertExists()
@@ -381,7 +370,7 @@ class PersonalizationScreenJvmTest {
     }
 
     @Test
-    fun missingBackZonesAndPendingPreviewsRemainUnderstandable() {
+    fun missingBackZonesAndPrintsRemainUnderstandable() {
         var state by
             mutableStateOf(
                 editor.copy(
@@ -392,7 +381,6 @@ class PersonalizationScreenJvmTest {
                     prints = emptyList(),
                     saved = Designs.design,
                     dirty = false,
-                    previewChecking = true,
                 ),
             )
         show({ state })
@@ -400,38 +388,19 @@ class PersonalizationScreenJvmTest {
         compose.onNodeWithText(label(R.string.design_no_zones)).assertExists()
         scroll(label(R.string.design_no_prints))
         compose.onNodeWithText(label(R.string.design_no_prints)).assertExists()
-        scroll(label(R.string.design_preview_generating))
-        compose.onNodeWithText(label(R.string.design_preview_generating)).assertExists()
-        compose.runOnIdle { state = state.copy(dirty = true, previewChecking = false) }
-        scroll(label(R.string.design_save_preview))
-        compose.onNodeWithText(label(R.string.design_save_preview)).assertExists()
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun boardSupportsLongPressDragOnlyBetweenTemplateZones() {
-        val target =
-            Designs.back.copy(
-                side = DesignSide.FRONT,
-                x = 150.0,
-                y = 460.0,
-                height = 170.0,
-                sizes = listOf(Designs.small.copy(id = Designs.secondSize)),
-            )
-        var moved: Pair<String, String>? = null
+    fun boardSelectsZonesWithoutManualResizeOrRotationHandles() {
         var selected = ""
-        var state by
-            mutableStateOf(
-                editor.copy(template = template.copy(zones = listOf(Designs.zone, target))),
-            )
         compose.setContent {
             ClusterJAMClientTheme {
                 DesignBoard(
-                    state,
-                    null,
-                    { Result.failure(IllegalStateException()) },
-                    { selected = it },
-                    { from, to -> moved = from to to },
+                    state = editor,
+                    imageLoader = null,
+                    resolve = { Result.failure(IllegalStateException()) },
+                    onZone = { selected = it },
                 )
             }
         }
@@ -439,112 +408,8 @@ class PersonalizationScreenJvmTest {
             click(Offset(width * .5f, height * .45f))
         }
         assertEquals(Designs.zoneId, selected)
-        compose.onNodeWithTag("designBoard").performTouchInput {
-            down(Offset(width * .5f, height * .45f))
-            advanceEventTime(800)
-            moveTo(Offset(width * .5f, height * .80f), 200)
-            up()
-        }
-        assertEquals(Designs.zoneId to target.id, moved)
-        // Dragging from an empty zone or when read-only does not emit a move.
-        moved = null
-        compose.onNodeWithTag("designBoard").performTouchInput {
-            down(Offset(width * .5f, height * .80f))
-            advanceEventTime(800)
-            moveTo(Offset(width * .5f, height * .45f), 200)
-            up()
-        }
-        assertNull(moved)
-        compose.runOnIdle { state = state.copy(busy = true) }
-        compose.onNodeWithTag("designBoard").performTouchInput {
-            down(Offset(width * .5f, height * .45f))
-            advanceEventTime(800)
-            moveTo(Offset(width * .5f, height * .80f), 200)
-            up()
-        }
-        assertNull(moved)
-    }
-
-    @Test
-    fun boardGesturesCommitPanResizeAndRotationWithinZoneLimits() {
-        val lowerZone =
-            PrintZone(
-                id = Designs.zoneId,
-                code = "front-lower",
-                side = DesignSide.FRONT,
-                x = 100.0,
-                y = 280.0,
-                width = 300.0,
-                height = 300.0,
-                sizes = listOf(ZoneSize(Designs.sizeId, "LARGE", 300.0, 300.0, 8000L)),
-            )
-        val initialTransform =
-            ImageTransform(
-                java.math.BigDecimal("250.000"),
-                java.math.BigDecimal("430.000"),
-                java.math.BigDecimal("120.000"),
-                java.math.BigDecimal("120.000"),
-                java.math.BigDecimal("0.000"),
-            )
-        val committed = mutableListOf<ImageTransform>()
-        val boardState =
-            PersonalizationUiState(
-                editor = true,
-                template =
-                    Designs.template.copy(
-                        front = Dimensions(500.0, 700.0),
-                        back = Dimensions(500.0, 700.0),
-                        zones = listOf(lowerZone),
-                    ),
-                selectedZoneId = lowerZone.id,
-                selections = listOf(Designs.selection.copy(transform = initialTransform)),
-                imageGeometries = mapOf(Designs.printVersion to ImageGeometry(1000, 1000)),
-                dirty = true,
-            )
-        compose.setContent {
-            ClusterJAMClientTheme {
-                DesignBoard(
-                    state = boardState,
-                    imageLoader = null,
-                    resolve = { Result.failure(IllegalStateException()) },
-                    onZone = {},
-                    onMove = { _, _ -> },
-                    onTransformCommit = { committed.add(it) },
-                )
-            }
-        }
-        // 1. Immediate drag pans image inside zone
-        compose.onNodeWithTag("designBoard").performTouchInput {
-            swipe(
-                start = Offset(width * 0.5f, height * 0.614f),
-                end = Offset(width * 0.65f, height * 0.65f),
-                durationMillis = 120,
-            )
-        }
-        assertTrue(committed.isNotEmpty())
-        assertTrue(
-            ImageTransformGeometry.fitsInZone(committed.last(), lowerZone, lowerZone.defaultSize),
-        )
-
-        // 2. Corner resize handle scales proportionally within zone
-        val beforeResize = committed.size
-        compose.onNodeWithTag("resizeHandle_BottomEnd").performTouchInput {
-            swipe(start = center, end = center + Offset(24f, 24f), durationMillis = 120)
-        }
-        assertTrue(committed.size > beforeResize)
-        assertTrue(
-            ImageTransformGeometry.fitsInZone(committed.last(), lowerZone, lowerZone.defaultSize),
-        )
-
-        // 3. Rotation handle rotates around center within zone
-        val beforeRotate = committed.size
-        compose.onNodeWithTag("rotateHandle").performTouchInput {
-            swipe(start = center, end = center + Offset(28f, 12f), durationMillis = 120)
-        }
-        assertTrue(committed.size > beforeRotate)
-        assertTrue(
-            ImageTransformGeometry.fitsInZone(committed.last(), lowerZone, lowerZone.defaultSize),
-        )
+        compose.onNodeWithTag("resizeHandle_BottomEnd").assertDoesNotExist()
+        compose.onNodeWithTag("rotateHandle").assertDoesNotExist()
     }
 
     @Test
