@@ -267,8 +267,8 @@ class PersonalizationScreenJvmTest {
             { editor.copy(saved = Designs.design, dirty = false) },
             DesignActions(addToCart = { _, _, _ -> }, payNow = { _, _, _ -> }),
         )
-        compose.onNodeWithText(label(R.string.design_check_preview)).assertDoesNotExist()
-        compose.onNodeWithText(label(R.string.design_view_preview)).assertDoesNotExist()
+        compose.onNodeWithText("Consultar vistas previas").assertDoesNotExist()
+        compose.onNodeWithText("Ver frente y espalda").assertDoesNotExist()
         compose.onNodeWithTag("addDesignToCart").assertIsEnabled()
         compose.onNodeWithTag("payForDesign").assertIsEnabled()
     }
