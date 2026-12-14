@@ -147,6 +147,15 @@ class PersonalizationRepositoryImpl(
         }
     }
 
+    override suspend fun sourceGeometry(selection: DesignSelection) = capture {
+        val payload = selection.copy(transform = null).wire()
+        val geometry = body(request { api.sourceGeometry(it, payload) })
+        ImageGeometry(
+            geometry.integer("widthPx", 1, 8192).toInt(),
+            geometry.integer("heightPx", 1, 8192).toInt(),
+        )
+    }
+
     override suspend fun designs(cursor: String?) = capture {
         cursor(cursor)
         page(body(request { api.designs(it, cursor) })) { saved(it, summary = true) }
@@ -381,42 +390,42 @@ class PersonalizationRepositoryImpl(
         )
             invalid()
         val rows = JsonArray()
-        applications.forEach { selected ->
-            selection(selected)
-            rows.add(
-                JsonObject().apply {
-                    addProperty("zoneId", selected.zoneId)
-                    addProperty("zoneSizeId", selected.zoneSizeId)
-                    selected.fileId?.let { addProperty("fileId", it) }
-                    selected.printVersionId?.let { addProperty("printVersionId", it) }
-                    selected.transform?.normalized()?.let { t ->
-                        add(
-                            "transform",
-                            JsonObject().apply {
-                                addProperty(
-                                    "centerXmm",
-                                    ImageTransformGeometry.formatMm(t.centerXmm),
-                                )
-                                addProperty(
-                                    "centerYmm",
-                                    ImageTransformGeometry.formatMm(t.centerYmm),
-                                )
-                                addProperty("widthMm", ImageTransformGeometry.formatMm(t.widthMm))
-                                addProperty("heightMm", ImageTransformGeometry.formatMm(t.heightMm))
-                                addProperty(
-                                    "rotationDegrees",
-                                    ImageTransformGeometry.formatMm(t.rotationDegrees),
-                                )
-                            },
-                        )
-                    }
-                },
-            )
-        }
+        applications.forEach { rows.add(it.wire()) }
         return JsonObject().apply {
             addProperty("variantId", variantId)
             addProperty("templateId", templateId)
             add("applications", rows)
+        }
+    }
+
+    private fun DesignSelection.wire(): JsonObject {
+        selection(this)
+        return JsonObject().apply {
+            addProperty("zoneId", zoneId)
+            addProperty("zoneSizeId", zoneSizeId)
+            fileId?.let { addProperty("fileId", it) }
+            printVersionId?.let { addProperty("printVersionId", it) }
+            transform?.normalized()?.let { t ->
+                add(
+                    "transform",
+                    JsonObject().apply {
+                        addProperty(
+                            "centerXmm",
+                            ImageTransformGeometry.formatMm(t.centerXmm),
+                        )
+                        addProperty(
+                            "centerYmm",
+                            ImageTransformGeometry.formatMm(t.centerYmm),
+                        )
+                        addProperty("widthMm", ImageTransformGeometry.formatMm(t.widthMm))
+                        addProperty("heightMm", ImageTransformGeometry.formatMm(t.heightMm))
+                        addProperty(
+                            "rotationDegrees",
+                            ImageTransformGeometry.formatMm(t.rotationDegrees),
+                        )
+                    },
+                )
+            }
         }
     }
 

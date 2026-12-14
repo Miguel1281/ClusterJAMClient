@@ -2,8 +2,25 @@ package com.clusterjam.mobile.app.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation.NavHostController
+import com.clusterjam.mobile.features.orders.domain.OrderSnapshot
 import com.clusterjam.mobile.features.orders.presentation.CartViewModel
+
+@Composable
+internal fun CheckoutPaymentEffect(
+    orderId: String,
+    order: OrderSnapshot?,
+    requested: Boolean,
+    onPay: (String) -> Unit,
+) {
+    val openPayment by rememberUpdatedState(onPay)
+    val paymentId = order?.takeIf { it.orderId == orderId && it.canPay }?.paymentId
+    LaunchedEffect(requested, paymentId) {
+        if (requested && paymentId != null) openPayment(paymentId)
+    }
+}
 
 /**
  * Triggers a one-shot background load of the customer's active cart once onboarding is complete so

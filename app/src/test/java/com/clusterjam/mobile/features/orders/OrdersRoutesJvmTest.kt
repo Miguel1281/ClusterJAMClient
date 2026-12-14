@@ -21,6 +21,7 @@ import coil.ImageLoader
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.app.di.ViewModelFactories
 import com.clusterjam.mobile.app.navigation.CartBadgePreloadEffect
+import com.clusterjam.mobile.app.navigation.CheckoutPaymentEffect
 import com.clusterjam.mobile.app.navigation.MainScaffold
 import com.clusterjam.mobile.app.navigation.Routes
 import com.clusterjam.mobile.app.navigation.exitPayment
@@ -41,6 +42,7 @@ import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepositor
 import com.clusterjam.mobile.testutils.FakeAuthRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -94,6 +96,34 @@ class OrdersRoutesJvmTest {
                     VerifiedIdentity(userId, "cliente@example.com", AppRole.CLIENT),
                 )
         }
+
+    @Test
+    fun payNowWaitsForItsOrderAndOpensPaymentOnce() {
+        val ready = runBlocking { StubOrdersRepository().getOrder(orderId).getOrThrow() }
+        var order by mutableStateOf<OrderSnapshot?>(null)
+        var requested by mutableStateOf(true)
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            CheckoutPaymentEffect(orderId, order, requested) {
+                opened.add(it)
+                requested = false
+            }
+        }
+        compose.runOnIdle {
+            order = ready.copy(paymentId = null, sagaStep = OrderSagaStep.RESERVANDO)
+        }
+        compose.waitForIdle()
+        assertTrue(opened.isEmpty())
+        compose.runOnIdle { order = ready.copy(orderId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb") }
+        compose.waitForIdle()
+        assertTrue(opened.isEmpty())
+        compose.runOnIdle { order = ready }
+        compose.waitForIdle()
+        assertEquals(listOf(paymentId), opened)
+        compose.runOnIdle { order = ready.copy(version = ready.version + 1) }
+        compose.waitForIdle()
+        assertEquals(1, opened.size)
+    }
 
     @Test
     fun cartRouteLoadsQuotesAndEmitsCheckoutAcceptedOrderId() {
@@ -598,6 +628,9 @@ class OrdersRoutesJvmTest {
 
         override suspend fun template(id: String) =
             Result.failure<DesignTemplate>(UnsupportedOperationException())
+
+        override suspend fun sourceGeometry(selection: DesignSelection) =
+            Result.success(ImageGeometry(1000, 1000))
 
         override suspend fun prints(cursor: String?) =
             Result.success(DesignPage<PrintArtwork>(emptyList()))

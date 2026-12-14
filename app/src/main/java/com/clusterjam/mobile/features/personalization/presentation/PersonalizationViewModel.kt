@@ -326,8 +326,42 @@ class PersonalizationViewModel(
                 val printsResult = repository.prints()
                 val prints = printsResult.getOrNull()
                 if (!current(epoch, context)) return@launch
-                prints?.items?.forEach { artwork ->
-                    artwork.geometry()?.let { geometries.putIfAbsent(artwork.versionId, it) }
+                var geometryError: Throwable? = null
+                if (template?.active == true && document?.status != DesignStatus.CONGELADO) {
+                    for (selection in context.selections) {
+                        val key = selection.fileId ?: selection.printVersionId ?: continue
+                        if (key in geometries) continue
+                        val result = repository.sourceGeometry(selection)
+                        if (!current(epoch, context)) return@launch
+                        result.onSuccess { geometries[key] = it }.onFailure { geometryError = it }
+                    }
+                    if (context.dirty && !conflict && !context.uncertain) {
+                        context.selections =
+                            context.selections.map { selection ->
+                                val transform = selection.transform ?: return@map selection
+                                val geometry =
+                                    geometries[selection.fileId ?: selection.printVersionId]
+                                        ?: return@map selection
+                                if (ImageTransformGeometry.matchesAspectRatio(transform, geometry))
+                                    return@map selection
+                                val zone =
+                                    template.zones.find { it.id == selection.zoneId }
+                                        ?: return@map selection
+                                val size =
+                                    zone.sizes.find { it.id == selection.zoneSizeId }
+                                        ?: return@map selection
+                                selection.copy(
+                                    transform =
+                                        ImageTransformGeometry.scaleBy(
+                                            transform,
+                                            1.0,
+                                            zone,
+                                            size,
+                                            geometry,
+                                        ),
+                                )
+                            }
+                    }
                 }
 
                 if (template != null) {
@@ -360,10 +394,13 @@ class PersonalizationViewModel(
                         printsCursor = prints?.nextCursor,
                         error =
                             if (template == null) failure(templateFailure)
-                            else printsResult.exceptionOrNull()?.let(::failure),
+                            else (geometryError ?: printsResult.exceptionOrNull())?.let(::failure),
                         notice = if (context.uncertain) PersonalizationNotice.UNCERTAIN else null,
                     )
-                if (!context.dirty && !context.uncertain && document != null) checkPreviews()
+                if (!context.dirty && !context.uncertain && document != null) {
+                    checkPreviews()
+                    analyze()
+                }
                 drainPhoto()
             } catch (error: CancellationException) {
                 throw error
@@ -492,14 +529,6 @@ class PersonalizationViewModel(
         persist()
     }
 
-    fun reportImageGeometry(sourceId: String, widthPx: Int, heightPx: Int) {
-        if (widthPx <= 0 || heightPx <= 0 || sourceId.isBlank()) return
-        val incoming = ImageGeometry(widthPx, heightPx)
-        if (geometries[sourceId] == incoming) return
-        geometries[sourceId] = incoming
-        _uiState.update { it.copy(imageGeometries = geometries.toMap()) }
-    }
-
     fun choosePrint(print: PrintArtwork) {
         val zone = _uiState.value.selectedZone ?: return
         val size =
@@ -507,24 +536,41 @@ class PersonalizationViewModel(
                 zone.sizes.any { it.id == id }
             } ?: zone.defaultSize?.id ?: return
         val sizeObj = zone.sizes.find { it.id == size } ?: zone.defaultSize
-        val geometry = print.geometry() ?: geometries[print.versionId]
-        geometry?.let { geometries[print.versionId] = it }
-        val initialTransform = geometry?.let {
-            ImageTransformGeometry.initialTransform(
-                zone = zone,
-                size = sizeObj,
-                geometry = it,
-                scalePreset = TransformSizePreset.MEDIUM,
-            )
+        if (!_uiState.value.editable) return
+        val context = editor ?: return
+        val epoch = generation
+        val selection = DesignSelection(zone.id, size, printVersionId = print.versionId)
+        _uiState.update { it.copy(busy = true, error = null) }
+        writesDraft = false
+        writeJob = viewModelScope.launch {
+            placeSource(context, epoch, selection, zone, sizeObj)
         }
-        changeSelection(
-            DesignSelection(
-                zoneId = zone.id,
-                zoneSizeId = size,
-                printVersionId = print.versionId,
-                transform = initialTransform,
-            ),
-        )
+    }
+
+    private suspend fun placeSource(
+        context: Editor,
+        epoch: Long,
+        selection: DesignSelection,
+        zone: PrintZone,
+        size: ZoneSize?,
+    ) {
+        val key = requireNotNull(selection.fileId ?: selection.printVersionId)
+        context.zoneId = zone.id
+        context.selections = context.selections.filterNot { it.zoneId == zone.id } + selection
+        changed(context)
+        val result =
+            geometries[key]?.let { Result.success(it) } ?: repository.sourceGeometry(selection)
+        if (!current(epoch, context)) return
+        val geometry = result.getOrNull()
+        val transform = geometry?.let {
+            geometries[key] = it
+            ImageTransformGeometry.initialTransform(zone, size, it)
+        }
+        _uiState.update { it.copy(busy = false, uploading = false) }
+        changeSelection(selection.copy(transform = transform))
+        result.exceptionOrNull()?.let { error ->
+            _uiState.update { it.copy(error = failure(error)) }
+        }
     }
 
     fun chooseSize(id: String) {
@@ -545,7 +591,7 @@ class PersonalizationViewModel(
                 preset = preset,
                 zone = zone,
                 size = sizeObj,
-                geometry = state.selectedGeometry,
+                geometry = state.selectedGeometry ?: return,
             )
         changeSelection(app.copy(transform = next))
     }
@@ -563,7 +609,7 @@ class PersonalizationViewModel(
                 factor = factor,
                 zone = zone,
                 size = sizeObj,
-                geometry = state.selectedGeometry,
+                geometry = state.selectedGeometry ?: return,
             )
         if (next != app.transform) changeSelection(app.copy(transform = next))
     }
@@ -572,6 +618,7 @@ class PersonalizationViewModel(
         val state = _uiState.value
         val zone = state.selectedZone ?: return
         val app = state.selectedApplication ?: return
+        if (state.selectedGeometry == null) return
         val current = state.selectedTransform ?: return
         if (!state.editable) return
         val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
@@ -583,6 +630,7 @@ class PersonalizationViewModel(
         val state = _uiState.value
         val zone = state.selectedZone ?: return
         val app = state.selectedApplication ?: return
+        if (state.selectedGeometry == null) return
         val current = state.selectedTransform ?: return
         if (!state.editable) return
         val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
@@ -594,6 +642,7 @@ class PersonalizationViewModel(
         val state = _uiState.value
         val zone = state.selectedZone ?: return
         val app = state.selectedApplication ?: return
+        if (state.selectedGeometry == null) return
         val current = state.selectedTransform ?: return
         if (!state.editable) return
         val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
@@ -613,9 +662,8 @@ class PersonalizationViewModel(
         val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
         val normalized = transform.normalized()
         if (!ImageTransformGeometry.fitsInZone(normalized, zone, sizeObj, tolerance = 0.0)) return
-        val geometry = state.selectedGeometry
-        if (geometry != null && !ImageTransformGeometry.matchesAspectRatio(normalized, geometry))
-            return
+        val geometry = state.selectedGeometry ?: return
+        if (!ImageTransformGeometry.matchesAspectRatio(normalized, geometry)) return
         if (normalized != app.transform) changeSelection(app.copy(transform = normalized))
     }
 
@@ -633,6 +681,7 @@ class PersonalizationViewModel(
         val sourceApp = context.selections.find { it.zoneId == fromZone }
         val sourceKey = sourceApp?.fileId ?: sourceApp?.printVersionId
         val geometry = sourceKey?.let { geometries[it] }
+        if (sourceApp?.transform != null && geometry == null) return
         val moved = moveSelection(context.selections, fromZone, target, geometry)
         if (moved == null) {
             _uiState.update { it.copy(notice = PersonalizationNotice.OCCUPIED_ZONE) }
@@ -735,31 +784,13 @@ class PersonalizationViewModel(
                 if (!current(epoch, context)) return@launch
                 if (uploaded.ownerId != owner)
                     throw PersonalizationFailure(PersonalizationFailureReason.INVALID_RESPONSE)
-                val geometry =
-                    uploaded.geometry()
-                        ?: if (image.widthPx != null && image.heightPx != null)
-                            ImageGeometry(image.widthPx, image.heightPx)
-                        else null
-                geometry?.let { geometries[uploaded.id] = it }
-                val initialTransform = geometry?.let {
-                    ImageTransformGeometry.initialTransform(
-                        zone = zone,
-                        size = size,
-                        geometry = it,
-                        scalePreset = TransformSizePreset.MEDIUM,
-                    )
-                }
-                context.selections =
-                    context.selections.filterNot { it.zoneId == zone.id } +
-                        DesignSelection(
-                            zoneId = zone.id,
-                            zoneSizeId = size.id,
-                            fileId = uploaded.id,
-                            transform = initialTransform,
-                        )
-                context.zoneId = zone.id
-                _uiState.update { it.copy(busy = false, uploading = false) }
-                changed(context)
+                placeSource(
+                    context,
+                    epoch,
+                    DesignSelection(zone.id, size.id, fileId = uploaded.id),
+                    zone,
+                    size,
+                )
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -774,6 +805,22 @@ class PersonalizationViewModel(
     fun save() {
         val context = editor ?: return
         if (!_uiState.value.canSave) return
+        for (selection in context.selections) {
+            val transform = selection.transform ?: continue
+            val geometry = geometries[selection.fileId ?: selection.printVersionId]
+            if (
+                geometry == null || !ImageTransformGeometry.matchesAspectRatio(transform, geometry)
+            ) {
+                _uiState.update {
+                    it.copy(
+                        error =
+                            if (geometry == null) PersonalizationFailureReason.UNAVAILABLE
+                            else PersonalizationFailureReason.IMAGE_ASPECT_RATIO_MISMATCH,
+                    )
+                }
+                return
+            }
+        }
         val content =
             DesignContent(
                 requireNotNull(context.variantId),
@@ -826,6 +873,7 @@ class PersonalizationViewModel(
                     )
                 }
                 checkPreviews()
+                analyze()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -920,6 +968,7 @@ class PersonalizationViewModel(
                     )
                 }
                 checkPreviews()
+                analyze()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -950,7 +999,14 @@ class PersonalizationViewModel(
     fun analyze() {
         val context = editor ?: return
         val id = context.designId ?: return
-        if (_uiState.value.busy || context.dirty || context.uncertain) return
+        if (
+            _uiState.value.busy ||
+                context.dirty ||
+                context.uncertain ||
+                _uiState.value.conflict ||
+                _uiState.value.template == null
+        )
+            return
         val epoch = generation
         writesDraft = false
         _uiState.update { it.copy(busy = true, error = null) }
@@ -1054,11 +1110,6 @@ class PersonalizationViewModel(
                 if (!current(epoch)) return@launch
                 result.fold(
                     onSuccess = { page ->
-                        page.items.forEach { artwork ->
-                            artwork.geometry()?.let {
-                                geometries.putIfAbsent(artwork.versionId, it)
-                            }
-                        }
                         _uiState.update {
                             it.copy(
                                 busy = false,

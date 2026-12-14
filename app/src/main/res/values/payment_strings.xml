@@ -23,6 +23,7 @@
     <string name="payment_retry">Volver a intentar</string>
     <string name="payment_confirming_title">Estamos confirmando\ntu pago.</string>
     <string name="payment_confirming_body">Estamos verificando la confirmación del pago. Si tarda un poco, puedes consultar el estado de nuevo.</string>
+    <string name="payment_continue">Continuar</string>
     <string name="payment_paid_title">Pago confirmado.</string>
     <string name="payment_paid_body">Tu pago fue acreditado. Conserva la referencia de tu pedido.</string>
     <string name="payment_canceled_title">Pago cancelado.</string>

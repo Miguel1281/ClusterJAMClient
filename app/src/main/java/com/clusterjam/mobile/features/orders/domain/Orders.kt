@@ -214,7 +214,15 @@ data class OrderSnapshot(
                 sagaStep != OrderSagaStep.COMPENSADA
 
     val isTransitional: Boolean
-        get() = isReserving || isConfirming || isCompensating || productionPending
+        get() =
+            isReserving ||
+                isConfirming ||
+                isCompensating ||
+                productionPending ||
+                (status == OrderStatus.PENDIENTE_PAGO &&
+                    sagaStep == OrderSagaStep.ESPERANDO_PAGO &&
+                    paymentId == null &&
+                    !cancellationPending)
 }
 
 enum class OrderPreviewFace {

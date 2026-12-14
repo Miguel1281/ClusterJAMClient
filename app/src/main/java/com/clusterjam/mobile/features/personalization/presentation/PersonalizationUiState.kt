@@ -57,7 +57,7 @@ data class PersonalizationUiState(
         get() {
             val app = selectedApplication ?: return null
             val key = app.fileId ?: app.printVersionId ?: return null
-            return imageGeometries[key] ?: app.transform?.let { transformAspectGeometry(it) }
+            return imageGeometries[key]
         }
 
     val selectedTransform: ImageTransform?
@@ -69,7 +69,7 @@ data class PersonalizationUiState(
                 ?: ImageTransformGeometry.initialTransform(
                     zone = zone,
                     size = zone.defaultSize,
-                    geometry = selectedGeometry,
+                    geometry = selectedGeometry ?: return null,
                     scalePreset = TransformSizePreset.LARGE,
                 )
         }

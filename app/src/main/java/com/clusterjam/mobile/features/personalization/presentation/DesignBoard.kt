@@ -98,7 +98,6 @@ internal fun DesignBoard(
     onZone: (String) -> Unit,
     onMove: (String, String) -> Unit,
     onTransformCommit: (ImageTransform) -> Unit = {},
-    onImageGeometry: (String, Int, Int) -> Unit = { _, _, _ -> },
     sideOverride: DesignSide? = null,
     interactive: Boolean = true,
     boardHeight: Dp = 330.dp,
@@ -166,7 +165,8 @@ internal fun DesignBoard(
                                     snapshot.editable &&
                                         startZone != null &&
                                         startApp != null &&
-                                        startZone.id == snapshot.selectedZoneId
+                                        startZone.id == snapshot.selectedZoneId &&
+                                        snapshot.selectedGeometry != null
                                 val canLongPressMove =
                                     snapshot.editable && startZone != null && startApp != null
 
@@ -207,27 +207,10 @@ internal fun DesignBoard(
                                                     val sizeObj =
                                                         zone.sizes.find { it.id == app.zoneSizeId }
                                                             ?: zone.defaultSize
-                                                    val sourceKey =
-                                                        app.fileId ?: app.printVersionId.orEmpty()
-                                                    val geo =
-                                                        snapshot.imageGeometries[sourceKey]
-                                                            ?: app.transform?.let(
-                                                                ::transformAspectGeometry,
-                                                            )
                                                     val initial =
                                                         liveTransform
-                                                            ?: app.transform
-                                                            ?: snapshot.analysis
-                                                                ?.applications
-                                                                ?.find { it.zoneId == zone.id }
-                                                                ?.placement
-                                                            ?: ImageTransformGeometry
-                                                                .initialTransform(
-                                                                    zone,
-                                                                    sizeObj,
-                                                                    geo,
-                                                                    TransformSizePreset.LARGE,
-                                                                )
+                                                            ?: snapshot.selectedTransform
+                                                            ?: return@withTimeoutOrNull "CANCEL"
                                                     val delta = change.position - startPos
                                                     val next =
                                                         ImageTransformGeometry.moveBy(
@@ -384,9 +367,7 @@ internal fun DesignBoard(
                 val app = state.selections.find { it.zoneId == zone.id } ?: return@forEach
                 val sizeObj = zone.sizes.find { it.id == app.zoneSizeId } ?: zone.defaultSize
                 val sourceKey = app.fileId ?: app.printVersionId.orEmpty()
-                val geometry =
-                    state.imageGeometries[sourceKey]
-                        ?: app.transform?.let { transformAspectGeometry(it) }
+                val geometry = state.imageGeometries[sourceKey]
                 val isSelected = interactive && zone.id == state.selectedZoneId
                 val effectiveTransform =
                     (if (isSelected) liveTransform else null)
@@ -424,10 +405,9 @@ internal fun DesignBoard(
                         loader = imageLoader,
                         resolve = { resolve(app) },
                         modifier = Modifier.fillMaxSize(),
-                        onIntrinsicSize = { w, h -> onImageGeometry(sourceKey, w, h) },
                     )
 
-                    if (isSelected && state.editable) {
+                    if (isSelected && state.editable && state.selectedGeometry != null) {
                         Canvas(Modifier.fillMaxSize()) {
                             drawRect(color = accent, style = Stroke(1.5.dp.toPx()))
                         }

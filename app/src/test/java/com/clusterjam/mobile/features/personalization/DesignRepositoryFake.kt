@@ -60,6 +60,12 @@ internal class DesignRepositoryFake : PersonalizationRepository {
 
     override suspend fun template(id: String) = readTemplate(id)
 
+    var geometryResult: suspend (DesignSelection) -> Result<ImageGeometry> = {
+        Result.success(ImageGeometry(1000, 1000))
+    }
+
+    override suspend fun sourceGeometry(selection: DesignSelection) = geometryResult(selection)
+
     override suspend fun prints(cursor: String?) = printPage(cursor)
 
     override suspend fun designs(cursor: String?) = designPage(cursor)

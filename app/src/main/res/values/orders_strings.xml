@@ -4,12 +4,13 @@
     <string name="nav_orders">Pedidos</string>
 
     <!-- Personalization to Cart handoff -->
+    <string name="design_pay_now">Pagar</string>
     <string name="design_add_to_cart">Agregar al carrito</string>
     <string name="design_adding_to_cart">Agregando al carrito…</string>
     <string name="design_quantity_label">Cantidad</string>
     <string name="design_added_to_cart">Diseño agregado al carrito.</string>
     <string name="design_go_to_cart">Ir al carrito</string>
-    <string name="design_cart_duplicate">Este diseño ya está en tu carrito. Puedes ajustar su cantidad ahí.</string>
+    <string name="design_cart_duplicate">No pudimos agregar el diseño. Vuelve a consultar su estado y el carrito.</string>
     <string name="design_cart_not_ready">Espera a que las vistas previas estén listas para agregar al carrito.</string>
 
     <!-- Cart & Quote & Checkout -->

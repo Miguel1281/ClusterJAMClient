@@ -10,6 +10,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import com.clusterjam.mobile.R
+import com.clusterjam.mobile.features.orders.domain.OrdersFailure
+import com.clusterjam.mobile.features.orders.domain.OrdersFailureReason
 import kotlinx.coroutines.launch
 
 @Composable
@@ -22,6 +24,8 @@ fun PersonalizationRoute(
     onAddToCart: (suspend (variantId: String, designId: String, quantity: Int) -> Result<Unit>)? =
         null,
     onOpenCart: (() -> Unit)? = null,
+    onPayNow: (suspend (String, String, Int) -> Result<Unit>)? = null,
+    onOpenCheckout: (() -> Unit)? = null,
 ) {
     val state by model.uiState.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -68,6 +72,34 @@ fun PersonalizationRoute(
             }
         }
     }
+    fun submitDesign(variantId: String, designId: String, quantity: Int, checkout: Boolean) {
+        val submit = (if (checkout) onPayNow else onAddToCart) ?: return
+        if (cartAdding) return
+        cartAdding = true
+        cartFeedbackRes = null
+        cartFeedbackIsError = false
+        scope.launch {
+            val result = submit(variantId, designId, quantity)
+            cartAdding = false
+            result.fold(
+                onSuccess = {
+                    model.close()
+                    val destination = if (checkout) onOpenCheckout else onOpenCart
+                    destination?.invoke()
+                },
+                onFailure = { error ->
+                    cartFeedbackIsError = true
+                    cartFeedbackRes =
+                        when ((error as? OrdersFailure)?.reason) {
+                            OrdersFailureReason.CONFLICT -> R.string.design_cart_duplicate
+                            OrdersFailureReason.DESIGN_NOT_READY -> R.string.design_cart_not_ready
+                            OrdersFailureReason.NETWORK -> R.string.orders_error_network
+                            else -> R.string.orders_error_unavailable
+                        }
+                },
+            )
+        }
+    }
     BackHandler(onBack = ::back)
     PersonalizationScreen(
         state,
@@ -97,7 +129,6 @@ fun PersonalizationRoute(
             rotateBy = model::rotateSelectedBy,
             center = model::centerSelected,
             transformCommit = model::updateSelectedTransform,
-            reportGeometry = model::reportImageGeometry,
             print = model::choosePrint,
             morePrints = model::loadMorePrints,
             upload = onPickPhoto,
@@ -109,43 +140,13 @@ fun PersonalizationRoute(
             addToCart =
                 if (onAddToCart != null) {
                     { variantId, designId, quantity ->
-                        if (!cartAdding) {
-                            cartAdding = true
-                            cartFeedbackRes = null
-                            cartFeedbackIsError = false
-                            scope.launch {
-                                val result = onAddToCart(variantId, designId, quantity)
-                                cartAdding = false
-                                result.fold(
-                                    onSuccess = {
-                                        model.close()
-                                        onOpenCart?.invoke()
-                                    },
-                                    onFailure = { error ->
-                                        val reason =
-                                            (error
-                                                    as?
-                                                    com.clusterjam.mobile.features.orders.domain.OrdersFailure)
-                                                ?.reason
-                                        cartFeedbackIsError = true
-                                        cartFeedbackRes =
-                                            when (reason) {
-                                                com.clusterjam.mobile.features.orders.domain
-                                                    .OrdersFailureReason
-                                                    .CONFLICT -> R.string.design_cart_duplicate
-                                                com.clusterjam.mobile.features.orders.domain
-                                                    .OrdersFailureReason
-                                                    .DESIGN_NOT_READY ->
-                                                    R.string.design_cart_not_ready
-                                                com.clusterjam.mobile.features.orders.domain
-                                                    .OrdersFailureReason
-                                                    .NETWORK -> R.string.orders_error_network
-                                                else -> R.string.orders_error_unavailable
-                                            }
-                                    },
-                                )
-                            }
-                        }
+                        submitDesign(variantId, designId, quantity, false)
+                    }
+                } else null,
+            payNow =
+                if (onPayNow != null) {
+                    { variantId, designId, quantity ->
+                        submitDesign(variantId, designId, quantity, true)
                     }
                 } else null,
             openCart =

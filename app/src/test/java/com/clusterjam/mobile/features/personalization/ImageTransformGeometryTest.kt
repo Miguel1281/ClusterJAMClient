@@ -310,16 +310,6 @@ class ImageTransformGeometryTest {
         // Domain helpers coverage
         assertThrows(IllegalArgumentException::class.java) { ImageGeometry(0, 10) }
         assertThrows(IllegalArgumentException::class.java) { ImageGeometry(10, -1) }
-        assertNull(OriginalImage(Designs.fileId, Designs.owner, 0, 100).geometry())
-        assertEquals(
-            ImageGeometry(100, 200),
-            OriginalImage(Designs.fileId, Designs.owner, 100, 200).geometry(),
-        )
-        assertNull(Designs.print.geometry())
-        assertEquals(
-            ImageGeometry(600, 400),
-            Designs.print.copy(thumbnailWidthPx = 600, thumbnailHeightPx = 400).geometry(),
-        )
         assertEquals("Plantilla 1", Designs.template.displayName())
         assertEquals("Plantilla 3", Designs.template.copy(presetName = "Plantilla 3").displayName())
         assertEquals(Designs.template.id, Designs.template.header().id)

@@ -135,6 +135,7 @@ class CartViewModel(
         designId: String,
         quantity: Int,
         designRevisionHint: String? = null,
+        reuseExisting: Boolean = false,
     ): Result<CartSnapshot> {
         val verified =
             currentOwner() ?: return Result.failure(OrdersFailure(OrdersFailureReason.SESSION))
@@ -146,21 +147,43 @@ class CartViewModel(
         _uiState.update { it.copy(busy = true, error = null, notice = null) }
         return try {
             val cart =
-                _uiState.value.cart?.takeIf { it.state == CartState.ACTIVE }
+                _uiState.value.cart?.takeIf { !reuseExisting && it.state == CartState.ACTIVE }
                     ?: ordersRepository.openCart().getOrThrow()
             val revision =
                 resolveDesignRevision(designId)
                     ?: normalizeDesignRevision(designRevisionHint)
                     ?: throw OrdersFailure(OrdersFailureReason.DESIGN_NOT_READY)
-            val attempt =
-                ordersRepository.addCartItem(
-                    cartId = cart.cartId,
-                    ifMatch = cart.etag,
-                    variantId = variantId,
-                    designId = designId,
-                    quantity = safeQuantity,
-                    designRevision = revision,
-                )
+            suspend fun putDesign(
+                target: CartSnapshot,
+                designRevision: String,
+            ): Result<CartSnapshot> {
+                val existing =
+                    target.items.find {
+                        reuseExisting && it.variantId == variantId && it.designId == designId
+                    }
+                if (existing?.quantity == safeQuantity) return Result.success(target)
+                return if (existing == null) {
+                    ordersRepository.addCartItem(
+                        target.cartId,
+                        target.etag,
+                        variantId,
+                        designId,
+                        safeQuantity,
+                        designRevision,
+                    )
+                } else {
+                    ordersRepository.updateCartItem(
+                        target.cartId,
+                        existing.itemId,
+                        target.etag,
+                        variantId,
+                        designId,
+                        safeQuantity,
+                        designRevision,
+                    )
+                }
+            }
+            val attempt = putDesign(cart, revision)
             val updated =
                 attempt.fold(
                     onSuccess = { it },
@@ -170,16 +193,7 @@ class CartViewModel(
                         ) {
                             val freshCart = ordersRepository.openCart().getOrThrow()
                             val freshRevision = resolveDesignRevision(designId) ?: revision
-                            ordersRepository
-                                .addCartItem(
-                                    cartId = freshCart.cartId,
-                                    ifMatch = freshCart.etag,
-                                    variantId = variantId,
-                                    designId = designId,
-                                    quantity = safeQuantity,
-                                    designRevision = freshRevision,
-                                )
-                                .getOrThrow()
+                            putDesign(freshCart, freshRevision).getOrThrow()
                         } else {
                             throw error
                         }

@@ -74,6 +74,9 @@ import com.clusterjam.mobile.features.profile.presentation.addresses.AddressUiSt
 import com.clusterjam.mobile.features.profile.presentation.addresses.AddressViewModel
 import com.stripe.android.paymentsheet.PaymentSheet
 
+private const val PAY_AFTER_CHECKOUT = "cart.payAfterCheckout"
+private const val OPEN_PAYMENT_WHEN_READY = "order.openPaymentWhenReady"
+
 @Composable
 fun AppNavHost(
     identity: VerifiedIdentity?,
@@ -317,7 +320,8 @@ fun AppNavHost(
         onNavigateToOrders = { navController.navigateTopLevelTab(Routes.ORDERS, true) },
         cartBadgeCount = cartState.cartBadgeCount,
         snackbarHost = { BottomFeedbackHost() },
-        profileIncomplete = profileReady && !completed,
+        profileIncomplete =
+            profileState.status == ProfileLoadStatus.PROVISIONING || (profileReady && !completed),
     ) { paddingValues ->
         NavHost(
             navController = navController,
@@ -507,7 +511,7 @@ fun AppNavHost(
                         )
                     }
                 }
-                composable(Routes.CART) {
+                composable(Routes.CART) { entry ->
                     if (cartViewModel != null && container != null) {
                         CartRoute(
                             viewModel = cartViewModel,
@@ -523,9 +527,18 @@ fun AppNavHost(
                                 )
                             },
                             onCheckoutAccepted = { orderId ->
+                                val payAfterCheckout =
+                                    entry.savedStateHandle.remove<Boolean>(PAY_AFTER_CHECKOUT) ==
+                                        true
                                 navController.navigate(Routes.orderDetail(orderId)) {
                                     launchSingleTop = true
                                 }
+                                navController.currentBackStackEntry
+                                    ?.savedStateHandle
+                                    ?.set(
+                                        OPEN_PAYMENT_WHEN_READY,
+                                        payAfterCheckout,
+                                    )
                             },
                             profileCompleted = !profileReady || completed,
                         )
@@ -565,6 +578,21 @@ fun AppNavHost(
                     val orderId = entry.arguments?.getString("orderId").orEmpty()
                     if (factory != null && container != null) {
                         val detailViewModel: OrderDetailViewModel = viewModel(factory = factory)
+                        val detailState by detailViewModel.uiState.collectAsStateWithLifecycle()
+                        val openPaymentWhenReady by
+                            entry.savedStateHandle
+                                .getStateFlow(OPEN_PAYMENT_WHEN_READY, false)
+                                .collectAsStateWithLifecycle()
+                        CheckoutPaymentEffect(
+                            orderId,
+                            detailState.order,
+                            openPaymentWhenReady,
+                        ) { paymentId ->
+                            entry.savedStateHandle[OPEN_PAYMENT_WHEN_READY] = false
+                            navController.navigate(Routes.payment(paymentId)) {
+                                launchSingleTop = true
+                            }
+                        }
                         OrderDetailRoute(
                             orderId = orderId,
                             viewModel = detailViewModel,
@@ -573,6 +601,7 @@ fun AppNavHost(
                                 if (!navController.popBackStack()) showRoot(Routes.ORDERS)
                             },
                             onPay = { paymentId ->
+                                entry.savedStateHandle[OPEN_PAYMENT_WHEN_READY] = false
                                 navController.navigate(Routes.payment(paymentId)) {
                                     launchSingleTop = true
                                 }
@@ -594,9 +623,6 @@ fun AppNavHost(
                     if (factory != null) {
                         val model: PaymentViewModel =
                             paymentViewModel ?: viewModel(factory = factory)
-                        val returnToOrder =
-                            navController.previousBackStackEntry?.destination?.route ==
-                                Routes.ORDER_DETAIL
                         PaymentRoute(
                             entry.arguments?.getString("paymentId").orEmpty(),
                             model,
@@ -607,7 +633,7 @@ fun AppNavHost(
                             },
                             onDone = {
                                 model.close()
-                                navController.exitPayment(catalogEnabled = true, returnToOrder)
+                                showRoot(Routes.ORDERS)
                             },
                         )
                     } else
@@ -638,6 +664,29 @@ fun AppNavHost(
                                 } else null,
                             onOpenCart = {
                                 navController.navigate(Routes.CART) { launchSingleTop = true }
+                                navController.currentBackStackEntry
+                                    ?.savedStateHandle
+                                    ?.set(PAY_AFTER_CHECKOUT, false)
+                            },
+                            onPayNow =
+                                if (cartViewModel != null) {
+                                    { variantId, designId, quantity ->
+                                        cartViewModel
+                                            .addDesignToCart(
+                                                variantId,
+                                                designId,
+                                                quantity,
+                                                reuseExisting = true,
+                                            )
+                                            .map { Unit }
+                                    }
+                                } else null,
+                            onOpenCheckout = {
+                                cartViewModel?.requestQuote()
+                                navController.navigate(Routes.CART) { launchSingleTop = true }
+                                navController.currentBackStackEntry
+                                    ?.savedStateHandle
+                                    ?.set(PAY_AFTER_CHECKOUT, true)
                             },
                         )
                 }
