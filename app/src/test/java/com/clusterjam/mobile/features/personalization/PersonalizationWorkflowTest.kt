@@ -452,6 +452,134 @@ class PersonalizationWorkflowTest {
     }
 
     @Test
+    fun existingManualPhotoCannotBeResavedWithoutValidOriginalGeometry() = runTest {
+        for (unavailable in listOf(true, false)) {
+            val repo = DesignRepositoryFake()
+            val placement =
+                requireNotNull(
+                    ImageTransformGeometry.initialTransform(
+                        Designs.zone,
+                        Designs.small,
+                        ImageGeometry(1000, 1000),
+                    ),
+                )
+            val photo =
+                Designs.selection.copy(
+                    fileId = Designs.fileId,
+                    printVersionId = null,
+                    transform = placement,
+                )
+            repo.document = repo.document.copy(applications = listOf(photo))
+            repo.geometryResult = { selection ->
+                if (selection.fileId == null) Result.success(ImageGeometry(1000, 1000))
+                else if (unavailable) failed(PersonalizationFailureReason.UNAVAILABLE)
+                else Result.success(ImageGeometry(1200, 800))
+            }
+            val vm = open(repo)
+            vm.selectSide(DesignSide.BACK)
+            vm.choosePrint(Designs.print)
+            assertTrue(vm.uiState.value.canSave)
+            vm.save()
+            assertEquals(0, repo.writes)
+            assertEquals(
+                if (unavailable) PersonalizationFailureReason.UNAVAILABLE
+                else PersonalizationFailureReason.IMAGE_ASPECT_RATIO_MISMATCH,
+                vm.uiState.value.error,
+            )
+            assertEquals(photo, vm.uiState.value.selections.first())
+            assertTrue(vm.uiState.value.dirty)
+            vm.onHidden()
+        }
+    }
+
+    @Test
+    fun restoredManualPhotoKeepsItsPlacementWhenGeometryIsUnavailableUntilRetry() = runTest {
+        val repo = DesignRepositoryFake()
+        val state = SavedStateHandle()
+        val original = model(repo, state)
+        original.beginNew(Designs.product, Designs.variant, 1)
+        original.onVisible()
+        assertTrue(original.beginPhotoPick())
+        original.onPhotoPicked("content://photos/original")
+        val placement = requireNotNull(original.uiState.value.selectedApplication?.transform)
+        original.onHidden()
+
+        repo.geometryResult = { failed(PersonalizationFailureReason.NETWORK) }
+        val restored = model(repo, state)
+        restored.onVisible()
+        assertEquals(PersonalizationFailureReason.NETWORK, restored.uiState.value.error)
+        assertNull(restored.uiState.value.selectedGeometry)
+        restored.moveSelectedBy(10.0, 10.0)
+        restored.centerSelected()
+        restored.rotateSelectedBy(15.0)
+        restored.scaleSelectedBy(0.5)
+        restored.updateSelectedTransform(placement)
+        restored.move(Designs.zoneId, Designs.secondZone)
+        assertEquals(placement, restored.uiState.value.selectedApplication?.transform)
+        assertEquals(Designs.zoneId, restored.uiState.value.selectedZoneId)
+        restored.save()
+        assertEquals(0, repo.writes)
+        assertEquals(PersonalizationFailureReason.UNAVAILABLE, restored.uiState.value.error)
+
+        repo.geometryResult = { Result.success(ImageGeometry(1000, 1000)) }
+        restored.reload()
+        assertNull(restored.uiState.value.error)
+        assertEquals(placement, restored.uiState.value.selectedApplication?.transform)
+        restored.save()
+        assertEquals(1, repo.writes)
+        assertEquals(placement, repo.document.applications.single().transform)
+        restored.onHidden()
+    }
+
+    @Test
+    fun interruptedPhotoGeometryLookupRestoresUploadedSourceAndAutomaticAnalysisDoesNotDuplicate() =
+        runTest {
+            val repo = DesignRepositoryFake()
+            val state = SavedStateHandle()
+            val geometry = CompletableDeferred<Result<ImageGeometry>>()
+            repo.geometryResult = { geometry.await() }
+            val vm = model(repo, state)
+            vm.beginNew(Designs.product, Designs.variant, 1)
+            vm.onVisible()
+            assertTrue(vm.beginPhotoPick())
+            vm.onPhotoPicked("content://photos/interrupted")
+            assertEquals(1, repo.uploads)
+            assertTrue(vm.uiState.value.busy)
+            vm.onHidden()
+
+            repo.geometryResult = { Result.success(ImageGeometry(800, 1200)) }
+            val restored = model(repo, state)
+            restored.onVisible()
+            assertEquals(Designs.fileId, restored.uiState.value.selectedApplication?.fileId)
+            assertEquals(ImageGeometry(800, 1200), restored.uiState.value.selectedGeometry)
+            assertNull(restored.uiState.value.selectedApplication?.transform)
+            restored.applySizePreset(TransformSizePreset.SMALL)
+            val analysis = CompletableDeferred<Result<DesignAnalysis>>()
+            var analyses = 0
+            repo.analysisResult = {
+                analyses++
+                analysis.await()
+            }
+            restored.save()
+            assertEquals(1, analyses)
+            assertTrue(restored.uiState.value.busy)
+            restored.analyze()
+            assertEquals(1, analyses)
+            analysis.complete(
+                Result.success(
+                    DesignAnalysis(repo.document.id, repo.document.version, 2500, emptyList()),
+                ),
+            )
+            runCurrent()
+            assertEquals(2500L, restored.uiState.value.analysis?.surchargeCents)
+            restored.choosePrint(Designs.print)
+            restored.analyze()
+            assertEquals(1, analyses)
+            assertNull(restored.uiState.value.analysis)
+            restored.onHidden()
+        }
+
+    @Test
     fun emptyOrIncompatibleTemplatesNeverEnableSaving() = runTest {
         val repo = DesignRepositoryFake()
         repo.templatePage = { Result.success(DesignPage(emptyList())) }
