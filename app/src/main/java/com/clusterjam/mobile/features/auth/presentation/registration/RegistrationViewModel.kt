@@ -28,6 +28,7 @@ class RegistrationViewModel(
         MutableStateFlow(
             RegistrationUiState(
                 email = savedState.get<String>(EMAIL_KEY).orEmpty(),
+                resendAtMillis = savedState.get<Long>(RESEND_AT_KEY) ?: 0,
                 step =
                     if (restoredConfirmation) RegistrationStep.WAITING_CODE
                     else RegistrationStep.FORM,
@@ -94,6 +95,7 @@ class RegistrationViewModel(
                         changeEmailAfterRequest(registration.identity.email)
                         when (registration.status) {
                             RegistrationStatus.PENDING_EMAIL_CONFIRMATION -> {
+                                startResendCooldown()
                                 setStep(RegistrationStep.WAITING_CODE)
                                 _uiState.update {
                                     it.copy(
@@ -143,6 +145,7 @@ class RegistrationViewModel(
             form.isBusy ||
                 form.step != RegistrationStep.WAITING_CODE ||
                 isWaiting() ||
+                nowMillis() < form.resendAtMillis ||
                 !validateEmail()
         )
             return
@@ -151,7 +154,7 @@ class RegistrationViewModel(
                 .requestEmailConfirmation(form.email.trim())
                 .fold(
                     onSuccess = { response ->
-                        applyRetryAfter(response.retryAfterMillis)
+                        startResendCooldown(response.retryAfterMillis)
                         _uiState.update {
                             it.copy(
                                 code = "",
@@ -171,6 +174,14 @@ class RegistrationViewModel(
     }
 
     private fun isWaiting() = nowMillis() < _uiState.value.retryAtMillis
+
+    private fun startResendCooldown(retryAfterMillis: Long? = null) {
+        val now = nowMillis()
+        val wait = maxOf(RESEND_DELAY_MILLIS, retryAfterMillis ?: 0)
+        val deadline = now + wait.coerceAtMost(Long.MAX_VALUE - now)
+        savedState[RESEND_AT_KEY] = deadline
+        _uiState.update { it.copy(resendAtMillis = deadline) }
+    }
 
     private fun applyRetryAfter(millis: Long?) {
         if (millis != null && millis > 0) {
@@ -197,7 +208,7 @@ class RegistrationViewModel(
     }
 
     private fun setStep(step: RegistrationStep) {
-        // Only email and a resumable stage are saved. Never password, OTP or an in-flight action.
+        // Save only email, a resumable stage and the resend deadline. Never password or OTP.
         savedState[STEP_KEY] =
             if (step == RegistrationStep.WAITING_CODE) step.name else RegistrationStep.FORM.name
         _uiState.update { it.copy(step = step, code = "") }
@@ -224,5 +235,7 @@ class RegistrationViewModel(
     companion object {
         const val EMAIL_KEY = "registration.email"
         const val STEP_KEY = "registration.step"
+        const val RESEND_AT_KEY = "registration.resendAt"
+        private const val RESEND_DELAY_MILLIS = 60_000L
     }
 }

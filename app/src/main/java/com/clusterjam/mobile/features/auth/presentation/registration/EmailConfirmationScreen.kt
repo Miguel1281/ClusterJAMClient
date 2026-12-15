@@ -27,11 +27,15 @@ fun EmailConfirmationScreen(
     onConfirm: () -> Unit,
     onResend: () -> Unit,
     onBackToLogin: () -> Unit,
+    nowMillis: () -> Long = { System.currentTimeMillis() },
 ) {
-    val remaining = rememberRetrySeconds(state.retryAtMillis)
-    val canSend =
+    val remaining = rememberRetrySeconds(state.retryAtMillis, nowMillis)
+    val resendRemaining =
+        rememberRetrySeconds(maxOf(state.retryAtMillis, state.resendAtMillis), nowMillis)
+    val canSubmit =
         !state.isBusy && remaining == 0L && AuthValidator.emailError(state.email.trim()) == null
-    val canConfirm = canSend && AuthValidator.codeError(state.code) == null
+    val canSend = canSubmit && resendRemaining == 0L
+    val canConfirm = canSubmit && AuthValidator.codeError(state.code) == null
     val codeError = if (state.code.isEmpty()) null else AuthValidator.codeError(state.code)
     val codeRejection = state.error?.takeIf { it.isCodeRejection() }
     AuthForm(
@@ -104,7 +108,11 @@ fun EmailConfirmationScreen(
             if (state.operation == RegistrationOperation.RESENDING) {
                 CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
             }
-            Text(stringResource(R.string.auth_confirmation_resend))
+            Text(
+                if (resendRemaining > 0)
+                    stringResource(R.string.auth_confirmation_resend_countdown, resendRemaining)
+                else stringResource(R.string.auth_confirmation_resend),
+            )
         }
     }
 }

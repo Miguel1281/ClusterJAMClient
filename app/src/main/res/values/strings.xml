@@ -45,6 +45,7 @@
     <string name="auth_confirmation_submit">Confirmar y continuar</string>
     <string name="auth_confirmation_confirming">Confirmando…</string>
     <string name="auth_confirmation_resend">Solicitar otro código</string>
+    <string name="auth_confirmation_resend_countdown">Solicitar otro código en %1$d s</string>
     <string name="auth_error_email_registered">El correo ya está registrado.</string>
     <string name="auth_error_invalid_email">El correo no es válido.</string>
     <string name="auth_error_weak_password">La contraseña no cumple la política de seguridad.</string>

@@ -24,6 +24,7 @@ data class RegistrationUiState(
     val error: AuthMessage? = null,
     val notice: AuthMessage? = null,
     val retryAtMillis: Long = 0,
+    val resendAtMillis: Long = 0,
 ) {
     val isBusy
         get() =
