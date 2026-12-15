@@ -60,6 +60,52 @@ class OrdersApiContractTest {
     }
 
     @Test
+    fun cancellationReasonsAreReadWithoutInventingStockFailuresForOtherCancellations() =
+        runBlocking {
+            MockWebServer().use { server ->
+                server.start()
+                val repo = repoFor(server)
+                for (reason in
+                    listOf(
+                        "OUT_OF_STOCK",
+                        "CUSTOMER_CANCELLED",
+                        "PRICE_CHANGED",
+                        "FUTURE_REASON",
+                        null,
+                    )) {
+                    server.enqueue(
+                        orderResponse(
+                            version = 3,
+                            cancellationPending = false,
+                            cancellationReason = reason,
+                            cancelled = true,
+                        ),
+                    )
+                    val order = repo.getOrder(orderId).getOrThrow()
+                    assertEquals(reason, order.cancellationReason)
+                    assertEquals(reason == "OUT_OF_STOCK", order.stockUnavailable)
+                    assertFalse(order.canPay)
+                }
+                server.enqueue(
+                    MockResponse()
+                        .setResponseCode(200)
+                        .setBody(
+                            """{"orders":[{"orderId":"$orderId","folio":"JAM-1","status":"CANCELADO","totalCents":33000,"currency":"MXN","createdAt":"2026-12-14T18:00:00Z","version":3,"productionPending":false,"cancellationReason":"OUT_OF_STOCK"}],"page":0,"size":20,"total":1}""",
+                        ),
+                )
+                assertEquals(
+                    "OUT_OF_STOCK",
+                    repo
+                        .listOrders(page = 0, size = 20)
+                        .getOrThrow()
+                        .orders
+                        .single()
+                        .cancellationReason,
+                )
+            }
+        }
+
+    @Test
     fun fullPurchaseHttpContractWorksEndToEnd() = runBlocking {
         MockWebServer().use { server ->
             server.start()
@@ -271,6 +317,7 @@ class OrdersApiContractTest {
                 listOf(
                     Triple(422, "PROFILE_INCOMPLETE", OrdersFailureReason.PROFILE_INCOMPLETE),
                     Triple(409, "QUOTE_UNAVAILABLE", OrdersFailureReason.QUOTE_UNAVAILABLE),
+                    Triple(409, "OUT_OF_STOCK", OrdersFailureReason.OUT_OF_STOCK),
                     Triple(409, "QUOTE_CHANGED", OrdersFailureReason.QUOTE_CHANGED),
                     Triple(409, "DESIGN_NOT_READY", OrdersFailureReason.DESIGN_NOT_READY),
                     Triple(503, "SHIPPING_UNAVAILABLE", OrdersFailureReason.SHIPPING_UNAVAILABLE),
@@ -617,6 +664,8 @@ class OrdersApiContractTest {
         version: Int,
         cancellationPending: Boolean,
         code: Int = 200,
+        cancellationReason: String? = null,
+        cancelled: Boolean = false,
     ): MockResponse =
         MockResponse()
             .setResponseCode(code)
@@ -627,9 +676,9 @@ class OrdersApiContractTest {
                 {
                   "orderId":"$orderId",
                   "folio":"CJ-2026-0001",
-                  "status":"PENDIENTE_PAGO",
+                  "status":"${if (cancelled) "CANCELADO" else "PENDIENTE_PAGO"}",
                   "paymentStatus":"PENDING",
-                  "sagaStep":"ESPERANDO_PAGO",
+                  "sagaStep":"${if (cancelled) "COMPENSADA" else "ESPERANDO_PAGO"}",
                   "cancellationPending":$cancellationPending,
                   "productionPending":false,
                   "version":$version,
@@ -673,7 +722,7 @@ class OrdersApiContractTest {
                     }
                   },
                   "shipment":{"state":"ENVIADO","carrier":"DHL Express","trackingNumber":"MX-12345","dispatchedAt":"2026-12-09T19:00:00Z","deliveredAt":null},
-                  "paymentId":"$paymentId"
+                  "paymentId":"$paymentId"${if (cancellationReason != null) ",\"cancellationReason\":\"$cancellationReason\"" else ""}
                 }
                 """
                     .trimIndent(),

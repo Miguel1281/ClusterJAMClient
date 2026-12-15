@@ -92,7 +92,7 @@ class OrdersListViewModel(
             )
         }
         loadJob = viewModelScope.launch {
-            val result = ordersRepository.listOrders(status = filter, page = 0, size = pageSize)
+            val result = loadVisiblePage(filter, 0)
             if (!isCurrent(epoch, verified)) return@launch
             result.fold(
                 onSuccess = { page ->
@@ -136,8 +136,7 @@ class OrdersListViewModel(
         val filter = state.selectedStatus
         _uiState.update { it.copy(loadingMore = true, error = null) }
         loadJob = viewModelScope.launch {
-            val result =
-                ordersRepository.listOrders(status = filter, page = nextPage, size = pageSize)
+            val result = loadVisiblePage(filter, nextPage)
             if (!isCurrent(epoch, verified)) return@launch
             result.fold(
                 onSuccess = { page ->
@@ -164,6 +163,25 @@ class OrdersListViewModel(
                     }
                 },
             )
+        }
+    }
+
+    private suspend fun loadVisiblePage(
+        status: OrderStatus?,
+        firstPage: Int,
+    ): Result<OrderHistoryPage> {
+        var nextPage = firstPage
+        while (true) {
+            val result =
+                ordersRepository.listOrders(status = status, page = nextPage, size = pageSize)
+            val page = result.getOrElse {
+                return Result.failure(it)
+            }
+            val visibleOrders = page.orders.filterNot { it.stockUnavailable }
+            if (visibleOrders.isNotEmpty() || !page.hasMore || page.orders.isEmpty()) {
+                return Result.success(page.copy(orders = visibleOrders))
+            }
+            nextPage = page.page + 1
         }
     }
 

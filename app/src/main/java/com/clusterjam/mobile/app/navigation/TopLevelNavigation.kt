@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation.NavHostController
 import com.clusterjam.mobile.features.orders.domain.OrderSnapshot
+import com.clusterjam.mobile.features.orders.domain.OrderStatus
 import com.clusterjam.mobile.features.orders.presentation.CartViewModel
 
 @Composable
@@ -13,12 +14,20 @@ internal fun CheckoutPaymentEffect(
     orderId: String,
     order: OrderSnapshot?,
     requested: Boolean,
+    onPaymentUnavailable: () -> Unit = {},
     onPay: (String) -> Unit,
 ) {
     val openPayment by rememberUpdatedState(onPay)
+    val stopPayment by rememberUpdatedState(onPaymentUnavailable)
+    val matchingOrder = order?.takeIf { it.orderId == orderId }
+    val paymentUnavailable =
+        matchingOrder?.let {
+            it.status == OrderStatus.CANCELADO || it.isCompensating || it.cancellationReason != null
+        } == true
     val paymentId = order?.takeIf { it.orderId == orderId && it.canPay }?.paymentId
-    LaunchedEffect(requested, paymentId) {
-        if (requested && paymentId != null) openPayment(paymentId)
+    LaunchedEffect(requested, paymentId, paymentUnavailable) {
+        if (requested && paymentUnavailable) stopPayment()
+        else if (requested && paymentId != null) openPayment(paymentId)
     }
 }
 

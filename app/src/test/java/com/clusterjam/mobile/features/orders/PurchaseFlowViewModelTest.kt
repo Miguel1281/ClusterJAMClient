@@ -43,6 +43,50 @@ class PurchaseFlowViewModelTest {
     private var currentNow = 1_700_000_000_000L
 
     @Test
+    fun stockRejectionArrivingAfterReservationShowsAnAcknowledgedNoticeAndBlocksPayment() =
+        runTest {
+            val orders = FakeOrdersRepository()
+            orders.currentOrder = sampleOrder(0, OrderSagaStep.RESERVANDO, null)
+            val auth = authenticatedAuth()
+            val vm =
+                OrderDetailViewModel(
+                    orders,
+                    object : OrderUpdatesClient {
+                        override fun observeOrder(orderId: String): Flow<OrderUpdateNotice> =
+                            MutableSharedFlow()
+                    },
+                    auth,
+                    pollIntervalMillis = 50L,
+                    maxPollAttempts = 3,
+                )
+            vm.load(orderId)
+            vm.onVisible()
+            assertTrue(vm.uiState.value.order!!.isReserving)
+            orders.currentOrder =
+                orders.currentOrder.copy(
+                    status = OrderStatus.CANCELADO,
+                    sagaStep = OrderSagaStep.COMPENSADA,
+                    version = 1,
+                    cancellationReason = "OUT_OF_STOCK",
+                )
+            advanceTimeBy(100L)
+            assertTrue(vm.uiState.value.stockUnavailableNotice)
+            assertFalse(vm.uiState.value.order!!.canPay)
+            vm.dismissStockUnavailableNotice()
+            vm.refresh()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.stockUnavailableNotice)
+            assertTrue(vm.uiState.value.order!!.stockUnavailable)
+            vm.close()
+            vm.load(orderId)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.stockUnavailableNotice)
+            auth.states.value = SessionState.Unauthenticated
+            assertFalse(vm.uiState.value.stockUnavailableNotice)
+            vm.onHidden()
+        }
+
+    @Test
     fun payNowReusesTheExistingLineAndUpdatesTheChosenQuantityBeforeQuoting() = runTest {
         val orders = FakeOrdersRepository()
         val vm =
@@ -335,77 +379,155 @@ class PurchaseFlowViewModelTest {
     }
 
     @Test
-    fun ordersListLoadsAllCustomerOrdersWithStatusFilterPaginationErrorsAndSessionReset() =
-        runTest {
-            val auth = authenticatedAuth()
-            val orders = FakeOrdersRepository()
-            orders.history =
-                listOf(
-                    OrderSummary(
-                        orderId = orderId,
-                        folio = "CJ-2026-0002",
-                        status = OrderStatus.CONFIRMADO,
-                        totalCents = 37_600L,
-                        currency = "MXN",
-                        createdAtMillis = currentNow,
-                        version = 3,
-                        productionPending = false,
-                    ),
-                    OrderSummary(
-                        orderId = secondOrderId,
-                        folio = "CJ-2026-0001",
-                        status = OrderStatus.ENTREGADO,
-                        totalCents = 27_600L,
-                        currency = "MXN",
-                        createdAtMillis = currentNow - 60_000L,
-                        version = 6,
-                        productionPending = false,
-                    ),
-                )
+    fun ordersListLoadsCustomerOrdersWithStatusFilterPaginationErrorsAndSessionReset() = runTest {
+        val auth = authenticatedAuth()
+        val orders = FakeOrdersRepository()
+        orders.history =
+            listOf(
+                OrderSummary(
+                    orderId = orderId,
+                    folio = "CJ-2026-0002",
+                    status = OrderStatus.CONFIRMADO,
+                    totalCents = 37_600L,
+                    currency = "MXN",
+                    createdAtMillis = currentNow,
+                    version = 3,
+                    productionPending = false,
+                ),
+                OrderSummary(
+                    orderId = secondOrderId,
+                    folio = "CJ-2026-0001",
+                    status = OrderStatus.ENTREGADO,
+                    totalCents = 27_600L,
+                    currency = "MXN",
+                    createdAtMillis = currentNow - 60_000L,
+                    version = 6,
+                    productionPending = false,
+                ),
+            )
 
-            val vm = OrdersListViewModel(orders, auth, pageSize = 1)
-            vm.onVisible()
-            advanceUntilIdle()
-            assertEquals(1, vm.uiState.value.orders.size)
-            assertEquals("CJ-2026-0002", vm.uiState.value.orders.single().folio)
-            assertTrue(vm.uiState.value.hasMore)
+        val vm = OrdersListViewModel(orders, auth, pageSize = 1)
+        vm.onVisible()
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.orders.size)
+        assertEquals("CJ-2026-0002", vm.uiState.value.orders.single().folio)
+        assertTrue(vm.uiState.value.hasMore)
 
-            // Pagination failure keeps existing items and sets error
-            orders.failNextList = OrdersFailureReason.NETWORK
-            vm.loadMore()
-            advanceUntilIdle()
-            assertEquals(OrdersFailureReason.NETWORK, vm.uiState.value.error)
-            assertEquals(1, vm.uiState.value.orders.size)
+        // Pagination failure keeps existing items and sets error
+        orders.failNextList = OrdersFailureReason.NETWORK
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(OrdersFailureReason.NETWORK, vm.uiState.value.error)
+        assertEquals(1, vm.uiState.value.orders.size)
 
-            // Pagination success appends next page
-            orders.failNextList = null
-            vm.loadMore()
-            advanceUntilIdle()
-            assertEquals(2, vm.uiState.value.orders.size)
-            assertFalse(vm.uiState.value.hasMore)
+        // Pagination success appends next page
+        orders.failNextList = null
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.orders.size)
+        assertFalse(vm.uiState.value.hasMore)
 
-            // Status filter
-            vm.selectStatus(OrderStatus.ENTREGADO)
-            advanceUntilIdle()
-            assertEquals(OrderStatus.ENTREGADO, vm.uiState.value.selectedStatus)
-            assertEquals(1, vm.uiState.value.orders.size)
-            assertEquals(secondOrderId, vm.uiState.value.orders.single().orderId)
+        // Status filter
+        vm.selectStatus(OrderStatus.ENTREGADO)
+        advanceUntilIdle()
+        assertEquals(OrderStatus.ENTREGADO, vm.uiState.value.selectedStatus)
+        assertEquals(1, vm.uiState.value.orders.size)
+        assertEquals(secondOrderId, vm.uiState.value.orders.single().orderId)
 
-            // Refresh failure
-            orders.failNextList = OrdersFailureReason.UNAVAILABLE
-            vm.refresh()
-            advanceUntilIdle()
-            assertEquals(OrdersFailureReason.UNAVAILABLE, vm.uiState.value.error)
+        // Refresh failure
+        orders.failNextList = OrdersFailureReason.UNAVAILABLE
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals(OrdersFailureReason.UNAVAILABLE, vm.uiState.value.error)
 
-            // Session checking & logout clear list
-            orders.failNextList = null
-            auth.states.value = SessionState.Checking
-            advanceUntilIdle()
-            assertTrue(vm.uiState.value.orders.isEmpty())
-            auth.states.value = SessionState.Unauthenticated
-            advanceUntilIdle()
-            vm.onHidden()
-        }
+        // Session checking & logout clear list
+        orders.failNextList = null
+        auth.states.value = SessionState.Checking
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.orders.isEmpty())
+        auth.states.value = SessionState.Unauthenticated
+        advanceUntilIdle()
+        vm.onHidden()
+    }
+
+    @Test
+    fun ordersListSkipsOnlyStockCancellationsOnRefreshPaginationAndCanceledFilter() = runTest {
+        val orders = FakeOrdersRepository()
+        val confirmed =
+            OrderSummary(
+                orderId,
+                "JAM-1",
+                OrderStatus.CONFIRMADO,
+                33000L,
+                "MXN",
+                currentNow,
+                1,
+                false,
+            )
+        val canceled =
+            confirmed.copy(status = OrderStatus.CANCELADO, cancellationReason = "OUT_OF_STOCK")
+        orders.history =
+            listOf(
+                canceled.copy(orderId = "canceled-1"),
+                confirmed,
+                canceled.copy(orderId = "canceled-2"),
+                canceled.copy(orderId = "canceled-3"),
+                confirmed.copy(orderId = secondOrderId, status = OrderStatus.ENTREGADO),
+                canceled.copy(
+                    orderId = "customer-canceled",
+                    cancellationReason = "CUSTOMER_CANCELLED",
+                ),
+                canceled.copy(orderId = "canceled-4", cancellationReason = null),
+            )
+        val vm = OrdersListViewModel(orders, authenticatedAuth(), pageSize = 1)
+        vm.onVisible()
+        advanceUntilIdle()
+        assertEquals(listOf(orderId), vm.uiState.value.orders.map { it.orderId })
+        assertEquals(1, vm.uiState.value.page)
+        assertTrue(vm.uiState.value.hasMore)
+
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf(orderId, secondOrderId), vm.uiState.value.orders.map { it.orderId })
+        assertEquals(4, vm.uiState.value.page)
+        assertTrue(vm.uiState.value.hasMore)
+
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals("customer-canceled", vm.uiState.value.orders.last().orderId)
+        assertEquals(5, vm.uiState.value.page)
+        assertTrue(vm.uiState.value.hasMore)
+
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(
+            listOf(orderId, secondOrderId, "customer-canceled", "canceled-4"),
+            vm.uiState.value.orders.map { it.orderId },
+        )
+        assertFalse(vm.uiState.value.hasMore)
+
+        vm.selectStatus(OrderStatus.CANCELADO)
+        advanceUntilIdle()
+        assertEquals(listOf("customer-canceled"), vm.uiState.value.orders.map { it.orderId })
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(
+            listOf("customer-canceled", "canceled-4"),
+            vm.uiState.value.orders.map { it.orderId },
+        )
+
+        orders.history =
+            orders.history.map {
+                it.copy(status = OrderStatus.CANCELADO, cancellationReason = "OUT_OF_STOCK")
+            }
+        vm.refresh()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.orders.isEmpty())
+        assertFalse(vm.uiState.value.hasMore)
+        assertFalse(vm.uiState.value.refreshing)
+        assertNull(vm.uiState.value.error)
+        vm.onHidden()
+    }
 
     @Test
     fun cartViewModelPreloadPopulatesBadgeOnceAndResetsOnUserSwitch() = runTest {

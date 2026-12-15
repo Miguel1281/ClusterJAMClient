@@ -587,6 +587,9 @@ fun AppNavHost(
                             orderId,
                             detailState.order,
                             openPaymentWhenReady,
+                            onPaymentUnavailable = {
+                                entry.savedStateHandle[OPEN_PAYMENT_WHEN_READY] = false
+                            },
                         ) { paymentId ->
                             entry.savedStateHandle[OPEN_PAYMENT_WHEN_READY] = false
                             navController.navigate(Routes.payment(paymentId)) {

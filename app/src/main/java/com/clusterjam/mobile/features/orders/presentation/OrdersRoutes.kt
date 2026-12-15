@@ -135,8 +135,12 @@ fun OrderDetailRoute(
         imageLoader = imageLoader,
         onBack = onBack,
         onRefresh = viewModel::refresh,
-        onPay = onPay,
+        onPay = { paymentId ->
+            val current = viewModel.uiState.value.order
+            if (current?.canPay == true && current.paymentId == paymentId) onPay(paymentId)
+        },
         onCancelOrder = viewModel::requestCancellation,
+        onDismissStockUnavailable = viewModel::dismissStockUnavailableNotice,
         onOpenPreviews = viewModel::openLinePreviews,
         onClosePreviews = viewModel::closeLinePreviews,
         resolvePreviewDownload = { lineId, artifactId ->

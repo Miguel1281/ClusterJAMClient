@@ -439,6 +439,107 @@ class OrdersScreensJvmTest {
     }
 
     @Test
+    fun rejectedStockShowsAnExplicitAlertPersistentExplanationAndNoPayButton() {
+        var state by
+            mutableStateOf(
+                OrderDetailUiState(
+                    orderId = orderId,
+                    loading = false,
+                    stockUnavailableNotice = true,
+                    order =
+                        sampleOrder(
+                                status = OrderStatus.CANCELADO,
+                                sagaStep = OrderSagaStep.COMPENSADA,
+                                paymentId = null,
+                            )
+                            .copy(cancellationReason = "OUT_OF_STOCK"),
+                ),
+            )
+        compose.setContent {
+            ClusterJAMClientTheme {
+                OrderDetailScreen(
+                    state,
+                    onDismissStockUnavailable = {
+                        state = state.copy(stockUnavailableNotice = false)
+                    },
+                )
+            }
+        }
+        compose.onNodeWithTag("stockUnavailableDialog").assertExists()
+        compose.onNodeWithText(str(R.string.order_stock_unavailable_acknowledge)).performClick()
+        compose.onNodeWithTag("stockUnavailableDialog").assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.order_stock_unavailable_title)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.order_stock_unavailable_body)).assertIsDisplayed()
+        compose
+            .onNodeWithText(str(R.string.order_detail_pay_now, "$376.00 MXN"))
+            .assertDoesNotExist()
+        compose.runOnIdle {
+            state =
+                state.copy(order = state.order!!.copy(cancellationReason = "CUSTOMER_CANCELLED"))
+        }
+        compose.onNodeWithText(str(R.string.order_stock_unavailable_title)).assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.order_detail_canceled_body)).assertIsDisplayed()
+    }
+
+    @Test
+    fun orderHistoryHidesOnlyStockCancellationsAndKeepsOtherOrdersAndCanceledFilter() {
+        val summary =
+            OrderSummary(
+                orderId,
+                "JAM-1",
+                OrderStatus.CANCELADO,
+                33000L,
+                "MXN",
+                now,
+                1,
+                false,
+                "OUT_OF_STOCK",
+            )
+        val confirmed =
+            summary.copy(orderId = cartId, folio = "JAM-2", status = OrderStatus.CONFIRMADO)
+        val customerCanceled =
+            summary.copy(
+                orderId = lineId,
+                folio = "JAM-3",
+                cancellationReason = "CUSTOMER_CANCELLED",
+            )
+        var state by
+            mutableStateOf(
+                OrdersListUiState(orders = listOf(summary, confirmed, customerCanceled)),
+            )
+        compose.setContent {
+            ClusterJAMClientTheme {
+                OrdersListScreen(
+                    state = state,
+                    onRefresh = {},
+                    onSelectStatus = {},
+                    onLoadMore = {},
+                    onOpenOrder = {},
+                    onExploreCatalog = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("orderCard_$orderId").assertDoesNotExist()
+        compose.onNodeWithTag("ordersList").performScrollToNode(hasTestTag("orderCard_$lineId"))
+        compose.onNodeWithTag("orderCard_$lineId").assertIsDisplayed()
+        compose.onNodeWithTag("ordersList").performScrollToNode(hasTestTag("orderCard_$cartId"))
+        compose.onNodeWithTag("orderCard_$cartId").assertIsDisplayed()
+        compose.onNodeWithText("Cancelado por falta de stock").assertDoesNotExist()
+        compose.onNodeWithTag("ordersList").performScrollToNode(hasTestTag("ordersStatusFilters"))
+        compose
+            .onNodeWithTag("ordersStatusFilters")
+            .performScrollToNode(hasText(str(R.string.order_status_canceled)))
+        compose
+            .onNode(
+                hasText(str(R.string.order_status_canceled)) and
+                    hasAnyAncestor(hasTestTag("ordersStatusFilters")),
+            )
+            .assertIsDisplayed()
+        compose.runOnIdle { state = state.copy(orders = listOf(summary)) }
+        compose.onNodeWithText(str(R.string.orders_empty_title)).assertIsDisplayed()
+    }
+
+    @Test
     fun orderDetailScreenCoversAllPurchaseStatesCancellationAndPreviewsDialog() {
         var state by mutableStateOf(OrderDetailUiState(orderId = orderId, loading = true))
         var backed = false

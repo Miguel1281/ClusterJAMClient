@@ -38,6 +38,7 @@ fun OrdersListScreen(
     onOpenOrder: (String) -> Unit = {},
     onExploreCatalog: () -> Unit = {},
 ) {
+    val visibleOrders = state.orders.filterNot { it.stockUnavailable }
     TransientFeedback(
         state.error?.let { stringResource(ordersErrorRes(it)) },
         tone = FeedbackTone.Error,
@@ -97,7 +98,9 @@ fun OrdersListScreen(
                 item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
 
-            if (state.orders.isEmpty() && !state.loading && state.error == null) {
+            if (
+                visibleOrders.isEmpty() && !state.hasMore && !state.loading && state.error == null
+            ) {
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -149,7 +152,7 @@ fun OrdersListScreen(
                     }
                 }
             } else {
-                items(state.orders, key = { it.orderId }) { summary ->
+                items(visibleOrders, key = { it.orderId }) { summary ->
                     OrderSummaryCard(
                         summary = summary,
                         onClick = { onOpenOrder(summary.orderId) },

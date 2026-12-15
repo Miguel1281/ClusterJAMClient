@@ -52,6 +52,7 @@ fun OrderDetailScreen(
     onRefresh: () -> Unit = {},
     onPay: (String) -> Unit = {},
     onCancelOrder: () -> Unit = {},
+    onDismissStockUnavailable: () -> Unit = {},
     onOpenPreviews: (String) -> Unit = {},
     onClosePreviews: () -> Unit = {},
     resolvePreviewDownload: suspend (lineId: String, artifactId: String) -> Result<String> =
@@ -116,8 +117,8 @@ fun OrderDetailScreen(
                 }
 
                 state.order?.let { order ->
-                    OrderHeroCard(order)
                     OrderLiveBanner(order)
+                    OrderHeroCard(order)
                     OrderProgressTimeline(order)
                     OrderLinesCard(
                         lines = order.lines,
@@ -201,6 +202,20 @@ fun OrderDetailScreen(
         )
     }
 
+    if (state.stockUnavailableNotice && state.order?.stockUnavailable == true) {
+        AlertDialog(
+            modifier = Modifier.testTag("stockUnavailableDialog"),
+            onDismissRequest = onDismissStockUnavailable,
+            title = { Text(stringResource(R.string.order_stock_unavailable_title)) },
+            text = { Text(stringResource(R.string.order_stock_unavailable_body)) },
+            confirmButton = {
+                TextButton(onClick = onDismissStockUnavailable) {
+                    Text(stringResource(R.string.order_stock_unavailable_acknowledge))
+                }
+            },
+        )
+    }
+
     if (state.previewDialogLineId != null) {
         OrderPreviewsDialog(
             lineId = state.previewDialogLineId,
@@ -247,6 +262,7 @@ private fun OrderHeroCard(order: OrderSnapshot) {
                     Text(
                         stringResource(R.string.order_detail_folio, order.folio),
                         style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
                         fontWeight = FontWeight.SemiBold,
                     )
                     Surface(
@@ -303,6 +319,18 @@ private fun OrderHeroCard(order: OrderSnapshot) {
 private fun OrderLiveBanner(order: OrderSnapshot) {
     val content: Triple<Int, Int, FeedbackTone>? =
         when {
+            order.stockUnavailable ->
+                Triple(
+                    R.string.order_stock_unavailable_title,
+                    R.string.order_stock_unavailable_body,
+                    FeedbackTone.Error,
+                )
+            order.status == OrderStatus.CANCELADO ->
+                Triple(
+                    R.string.order_status_canceled,
+                    R.string.order_detail_canceled_body,
+                    FeedbackTone.Error,
+                )
             order.isReserving ->
                 Triple(
                     R.string.order_detail_reserving_title,

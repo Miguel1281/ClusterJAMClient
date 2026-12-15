@@ -12,6 +12,7 @@ data class OrderDetailUiState(
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val canceling: Boolean = false,
+    val stockUnavailableNotice: Boolean = false,
     val order: OrderSnapshot? = null,
     val error: OrdersFailureReason? = null,
     val notice: OrderDetailNotice? = null,
