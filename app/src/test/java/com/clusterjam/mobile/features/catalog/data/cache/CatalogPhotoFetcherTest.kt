@@ -25,7 +25,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -36,6 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogPhotoFetcherTest {
+    @get:Rule val timeout: Timeout = Timeout.seconds(15)
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val slot = PhotoSlot("product", 1, PhotoSide.FRONT)
 
@@ -49,7 +52,7 @@ class CatalogPhotoFetcherTest {
         Dispatchers.resetMain()
     }
 
-    @Test(timeout = 15_000)
+    @Test
     fun returningToAPhotoReusesMemoryWithoutSigningOrDownloadingAgain() = runBlocking {
         var signatures = 0
         var downloads = 0
@@ -97,7 +100,7 @@ class CatalogPhotoFetcherTest {
         }
     }
 
-    @Test(timeout = 15_000)
+    @Test
     fun expiredSignedImageRefreshesTheLinkExactlyOnce() = runBlocking {
         val refreshes = mutableListOf<Boolean>()
         var downloads = 0
@@ -144,6 +147,9 @@ class CatalogPhotoFetcherTest {
     private fun request(data: CatalogPhotoRequest, version: Long) =
         ImageRequest.Builder(context)
             .data(data)
+            // Coil's shared defaults may retain a paused Main dispatcher from
+            // a previous Robolectric test, even after Dispatchers.setMain.
+            .interceptorDispatcher(Dispatchers.Unconfined)
             .fetcherFactory(CatalogPhotoFetcher.Factory(), CatalogPhotoRequest::class.java)
             .memoryCacheKey(catalogPhotoCacheKey(slot, data.thumbnail, version))
             .size(16, 16)
