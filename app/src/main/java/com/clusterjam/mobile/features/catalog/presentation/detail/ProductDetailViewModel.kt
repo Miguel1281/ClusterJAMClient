@@ -14,6 +14,7 @@ import com.clusterjam.mobile.features.catalog.domain.model.ProductVariant
 import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepository
 import com.clusterjam.mobile.features.catalog.presentation.CatalogMessageMapper
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -56,6 +57,7 @@ class ProductDetailViewModel(
         ) {
             return
         }
+        if (forceRefresh) catalogRepository.clearSessionCaches()
         ownerId = owner
         loadJob?.cancel()
         loadMoreJob?.cancel()
@@ -67,6 +69,13 @@ class ProductDetailViewModel(
             )
 
         loadJob = viewModelScope.launch {
+            val detailRequest = async {
+                catalogRepository.getProductDetail(
+                    productId = productId,
+                    limit = DETAIL_PAGE_SIZE,
+                    cursor = null,
+                )
+            }
             val references =
                 catalogRepository
                     .getReferences(forceRefresh = false)
@@ -75,12 +84,7 @@ class ProductDetailViewModel(
                     )
             if (!isCurrent(generation, owner)) return@launch
 
-            val detailResult =
-                catalogRepository.getProductDetail(
-                    productId = productId,
-                    limit = DETAIL_PAGE_SIZE,
-                    cursor = null,
-                )
+            val detailResult = detailRequest.await()
             if (!isCurrent(generation, owner)) return@launch
 
             detailResult.fold(

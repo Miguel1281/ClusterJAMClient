@@ -29,6 +29,7 @@ class CatalogRepositoryImpl(
     private val sessionAccess: SessionAccess,
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
     private val requireHttpsLinks: Boolean = true,
+    private val clearImageCache: () -> Unit = {},
 ) : CatalogRepository {
     private val referencesLock = Any()
     private val cacheGeneration = AtomicLong()
@@ -62,22 +63,30 @@ class CatalogRepositoryImpl(
         val normalized = CatalogFilterValidator.normalize(filter)
         CatalogFilterValidator.validateFilter(normalized)?.let(::invalid)
         CatalogFilterValidator.validatePagination(limit, cursor)?.let(::invalid)
-        sessionAccess
-            .execute { authorization ->
-                apiService.searchProducts(
-                    authorization = authorization,
-                    name = normalized.name,
-                    typeId = normalized.typeId,
-                    sizeId = normalized.sizeId,
-                    colorId = normalized.colorId,
-                    minPriceCents = normalized.minPriceCents,
-                    maxPriceCents = normalized.maxPriceCents,
-                    limit = limit,
-                    cursor = cursor,
-                )
-            }
-            .getOrThrow()
-            .toProductCardPage()
+        val generation = cacheGeneration.get()
+        val page =
+            sessionAccess
+                .execute { authorization ->
+                    apiService.searchProducts(
+                        authorization = authorization,
+                        name = normalized.name,
+                        typeId = normalized.typeId,
+                        sizeId = normalized.sizeId,
+                        colorId = normalized.colorId,
+                        minPriceCents = normalized.minPriceCents,
+                        maxPriceCents = normalized.maxPriceCents,
+                        limit = limit,
+                        cursor = cursor,
+                    )
+                }
+                .getOrThrow()
+                .toProductCardPage()
+        page.copy(
+            items =
+                page.items.map { card ->
+                    card.copy(cover = card.cover?.copy(cacheVersion = generation))
+                },
+        )
     }
 
     override suspend fun getProductDetail(
@@ -93,17 +102,20 @@ class CatalogRepositoryImpl(
             )
         }
         CatalogFilterValidator.validatePagination(limit, cursor)?.let(::invalid)
-        sessionAccess
-            .execute { authorization ->
-                apiService.getProductDetail(
-                    authorization = authorization,
-                    productId = productId,
-                    limit = limit,
-                    cursor = cursor,
-                )
-            }
-            .getOrThrow()
-            .toProductDetail(productId)
+        val generation = cacheGeneration.get()
+        val detail =
+            sessionAccess
+                .execute { authorization ->
+                    apiService.getProductDetail(
+                        authorization = authorization,
+                        productId = productId,
+                        limit = limit,
+                        cursor = cursor,
+                    )
+                }
+                .getOrThrow()
+                .toProductDetail(productId)
+        detail.copy(photos = detail.photos.map { it.copy(cacheVersion = generation) })
     }
 
     override suspend fun getPhotoLinks(
@@ -141,6 +153,7 @@ class CatalogRepositoryImpl(
             cachedReferences = null
         }
         photoLinkCache.clear()
+        clearImageCache()
     }
 
     private fun invalid(error: CatalogValidationError): Nothing =
