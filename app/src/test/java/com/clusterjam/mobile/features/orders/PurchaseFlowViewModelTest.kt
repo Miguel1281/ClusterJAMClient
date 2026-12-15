@@ -12,6 +12,7 @@ import com.clusterjam.mobile.testutils.FakeAuthRepository
 import com.clusterjam.mobile.testutils.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +46,68 @@ class PurchaseFlowViewModelTest {
     private val secondAddressId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc"
     private val revisionHex = "b".repeat(64)
     private var currentNow = 1_700_000_000_000L
+
+    @Test
+    fun preparationFailuresStopAtTheirRetryLimitAndNetworkFailuresAreNotRetried() = runTest {
+        for ((reason, expectedCalls) in
+            listOf(
+                OrdersFailureReason.DESIGN_NOT_READY to 11,
+                OrdersFailureReason.STALE_VERSION to 3,
+                OrdersFailureReason.NETWORK to 1,
+            )) {
+            val orders = FakeOrdersRepository()
+            val vm =
+                CartViewModel(
+                    orders,
+                    FakePersonalizationRepository(userId, variantId, designId, revisionHex),
+                    FakeProfileRepository(addressId, secondAddressId),
+                    authenticatedAuth(),
+                    nowMillis = { currentNow },
+                )
+            vm.onVisible()
+            advanceUntilIdle()
+            orders.persistentAddFailure = reason
+            assertTrue(vm.addDesignToCart(variantId, designId, 1, reuseExisting = true).isFailure)
+            assertEquals(expectedCalls, orders.addCalls)
+            assertFalse(vm.uiState.value.busy)
+            assertFalse(vm.uiState.value.hasItems)
+            vm.onHidden()
+        }
+    }
+
+    @Test
+    fun changedOwnerVariantTemplateOrArtworkStopsPreparationWithoutAddingAnything() = runTest {
+        for (change in 0..3) {
+            val orders = FakeOrdersRepository()
+            val designs = FakePersonalizationRepository(userId, variantId, designId, revisionHex)
+            val vm =
+                CartViewModel(
+                    orders,
+                    designs,
+                    FakeProfileRepository(addressId, secondAddressId),
+                    authenticatedAuth(),
+                    nowMillis = { currentNow },
+                )
+            vm.onVisible()
+            advanceUntilIdle()
+            orders.failNextAddOnce = OrdersFailureReason.DESIGN_NOT_READY
+            val pending = async { vm.addDesignToCart(variantId, designId, 1, reuseExisting = true) }
+            runCurrent()
+            when (change) {
+                0 -> designs.ownerId = otherUserId
+                1 -> designs.variantId = otherUserId
+                2 -> designs.templateId = otherUserId
+                else ->
+                    designs.selections =
+                        listOf(DesignSelection("zone", "size", fileId = artifactId))
+            }
+            advanceUntilIdle()
+            assertTrue(pending.await().isFailure)
+            assertEquals(1, orders.addCalls)
+            assertFalse(vm.uiState.value.hasItems)
+            vm.onHidden()
+        }
+    }
 
     @Test
     fun newlyCreatedDesignWaitsForReadinessWithoutAnotherTapOrDuplicateLine() = runTest {
@@ -972,6 +1035,8 @@ class PurchaseFlowViewModelTest {
         var openCartCalls = 0
         var failNextOpenCart: OrdersFailureReason? = null
         var failNextAddOnce: OrdersFailureReason? = null
+        var persistentAddFailure: OrdersFailureReason? = null
+        var addCalls = 0
         var failNextUpdate: OrdersFailureReason? = null
         var failNextRemove: OrdersFailureReason? = null
         var failNextQuote: OrdersFailureReason? = null
@@ -1018,6 +1083,10 @@ class PurchaseFlowViewModelTest {
             quantity: Int,
             designRevision: String,
         ): Result<CartSnapshot> {
+            addCalls++
+            persistentAddFailure?.let {
+                return Result.failure(OrdersFailure(it))
+            }
             failNextAddOnce?.let { reason ->
                 failNextAddOnce = null
                 return Result.failure(OrdersFailure(reason))
@@ -1227,11 +1296,14 @@ class PurchaseFlowViewModelTest {
     }
 
     private class FakePersonalizationRepository(
-        private val ownerId: String,
-        private val variantId: String,
+        var ownerId: String,
+        var variantId: String,
         private val designId: String,
         private val revisionHex: String,
     ) : PersonalizationRepository {
+        var templateId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        var selections = emptyList<DesignSelection>()
+
         override suspend fun design(id: String): Result<DesignRevision> =
             Result.success(
                 DesignRevision(
@@ -1240,10 +1312,10 @@ class PurchaseFlowViewModelTest {
                             id = designId,
                             ownerId = ownerId,
                             variantId = variantId,
-                            templateId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                            templateId = templateId,
                             status = DesignStatus.BORRADOR,
                             version = 1,
-                            applications = emptyList(),
+                            applications = selections,
                             frontPreviewId = "99999999-9999-4999-8999-999999999990",
                             backPreviewId = null,
                         ),
