@@ -38,7 +38,7 @@ class RegistrationViewModelTest {
     }
 
     @Test
-    fun registrationRestoresOnlyEmailAndStageAndNeverAutomaticallyResends() = runTest {
+    fun registrationRestoresEmailStageAndCooldownAndNeverAutomaticallyResends() = runTest {
         val repository = FakeAuthRepository()
         repository.registerAction = {
             Result.success(
@@ -54,16 +54,26 @@ class RegistrationViewModelTest {
             Result.success(EmailConfirmationRequestResult())
         }
         val saved = SavedStateHandle()
-        val vm = own("registration", RegistrationViewModel(repository, saved))
+        var now = 1000L
+        val vm = own("registration", RegistrationViewModel(repository, saved) { now })
         vm.register(" client@example.com ", "Password123!")
         runCurrent()
         assertEquals(RegistrationStep.WAITING_CODE, vm.uiState.value.step)
+        vm.resendCode()
+        now += 59_999
+        vm.resendCode()
+        assertEquals(0, resends)
+        now++
         vm.resendCode()
         runCurrent()
         assertEquals(R.string.auth_confirmation_requested, vm.uiState.value.notice?.resourceId)
         vm.changeCode("012345")
         assertEquals(
-            setOf(RegistrationViewModel.EMAIL_KEY, RegistrationViewModel.STEP_KEY),
+            setOf(
+                RegistrationViewModel.EMAIL_KEY,
+                RegistrationViewModel.STEP_KEY,
+                RegistrationViewModel.RESEND_AT_KEY,
+            ),
             saved.keys(),
         )
         val restored =
@@ -77,13 +87,18 @@ class RegistrationViewModelTest {
                                 saved.get<String>(RegistrationViewModel.EMAIL_KEY),
                             RegistrationViewModel.STEP_KEY to
                                 saved.get<String>(RegistrationViewModel.STEP_KEY),
+                            RegistrationViewModel.RESEND_AT_KEY to
+                                saved.get<Long>(RegistrationViewModel.RESEND_AT_KEY),
                         ),
                     ),
+                    nowMillis = { now },
                 ),
             )
         assertEquals("client@example.com", restored.uiState.value.email)
         assertEquals("", restored.uiState.value.code)
         assertEquals(RegistrationStep.WAITING_CODE, restored.uiState.value.step)
+        assertEquals(121_000L, restored.uiState.value.resendAtMillis)
+        restored.resendCode()
         assertEquals(1, resends)
         restored.changeEmail("another@example.com")
         assertEquals("", restored.uiState.value.code)
@@ -97,6 +112,83 @@ class RegistrationViewModelTest {
         runCurrent()
         assertEquals(RegistrationStep.COMPLETED, restored.uiState.value.step)
         assertEquals(R.string.auth_registered_active, restored.uiState.value.notice?.resourceId)
+    }
+
+    @Test
+    fun resendRestartsTheMinuteAndDoesNotBlockConfirmation() = runTest {
+        val repository = FakeAuthRepository()
+        var now = 1000L
+        var requests = 0
+        var confirmations = 0
+        repository.confirmationRequestAction = {
+            requests++
+            Result.success(EmailConfirmationRequestResult())
+        }
+        repository.confirmationAction = { _, _ ->
+            confirmations++
+            Result.success(Unit)
+        }
+        val vm = own("resend", RegistrationViewModel(repository, nowMillis = { now }))
+        vm.beginConfirmation("client@example.com")
+        vm.resendCode()
+        assertEquals(61_000L, vm.uiState.value.resendAtMillis)
+        now += 59_999
+        vm.changeCode("012345")
+        vm.resendCode()
+        assertEquals(1, requests)
+        assertEquals("012345", vm.uiState.value.code)
+        now++
+        vm.resendCode()
+        assertEquals(2, requests)
+        assertEquals(121_000L, vm.uiState.value.resendAtMillis)
+        vm.resendCode()
+        assertEquals(2, requests)
+        vm.changeCode("654321")
+        vm.confirmEmail()
+        assertEquals(1, confirmations)
+        assertEquals(RegistrationStep.COMPLETED, vm.uiState.value.step)
+    }
+
+    @Test
+    fun successfulRetryAfterExtendsOnlyResendingAndSurvivesLeavingTheFlow() = runTest {
+        val repository = FakeAuthRepository()
+        var now = 1000L
+        var requests = 0
+        repository.confirmationRequestAction = {
+            requests++
+            Result.success(EmailConfirmationRequestResult(retryAfterMillis = 120_000))
+        }
+        val vm = own("retry", RegistrationViewModel(repository, nowMillis = { now }))
+        vm.beginConfirmation("client@example.com")
+        vm.resendCode()
+        assertEquals(121_000L, vm.uiState.value.resendAtMillis)
+        assertEquals(0L, vm.uiState.value.retryAtMillis)
+        vm.cancel()
+        vm.beginConfirmation("client@example.com")
+        now += 60_000
+        vm.resendCode()
+        assertEquals(1, requests)
+        now += 60_000
+        vm.resendCode()
+        assertEquals(2, requests)
+    }
+
+    @Test
+    fun failedResendDoesNotStartAnotherMinute() = runTest {
+        val repository = FakeAuthRepository()
+        var requests = 0
+        repository.confirmationRequestAction = {
+            requests++
+            if (requests == 1) Result.failure(AuthFailure("NETWORK_ERROR"))
+            else Result.success(EmailConfirmationRequestResult())
+        }
+        val vm = own("failed-resend", RegistrationViewModel(repository, nowMillis = { 1000L }))
+        vm.beginConfirmation("client@example.com")
+        vm.resendCode()
+        assertEquals(0L, vm.uiState.value.resendAtMillis)
+        vm.resendCode()
+        assertEquals(2, requests)
+        assertEquals(61_000L, vm.uiState.value.resendAtMillis)
     }
 
     @Test

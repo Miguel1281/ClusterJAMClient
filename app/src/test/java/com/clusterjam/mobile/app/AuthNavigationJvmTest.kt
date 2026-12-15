@@ -137,7 +137,7 @@ class AuthNavigationJvmTest {
         fill(R.string.auth_confirmation_code, "012345")
         click(R.string.auth_confirmation_submit)
         assertNotice(R.string.auth_error_confirmation_code)
-        click(R.string.auth_confirmation_resend)
+        compose.onNodeWithText("Solicitar otro código en", substring = true).assertIsNotEnabled()
         fill(R.string.auth_confirmation_code, "012345")
         click(R.string.auth_confirmation_submit)
         node(R.string.auth_login_title).assertIsDisplayed()
