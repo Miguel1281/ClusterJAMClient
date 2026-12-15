@@ -35,6 +35,21 @@ class ProductDetailViewModel(
     init {
         viewModelScope.launch {
             authRepository.sessionState.collect { session ->
+                if (session == SessionState.Checking || session is SessionState.RecoverableError) {
+                    loadGeneration++
+                    loadJob?.cancel()
+                    loadMoreJob?.cancel()
+                    _uiState.update {
+                        it.copy(
+                            status =
+                                if (it.status == ProductDetailStatus.LOADING)
+                                    ProductDetailStatus.IDLE
+                                else it.status,
+                            isLoadingMoreVariants = false,
+                        )
+                    }
+                    return@collect
+                }
                 val nextOwner = (session as? SessionState.Authenticated)?.identity?.userId
                 if (nextOwner != ownerId) {
                     ownerId = nextOwner

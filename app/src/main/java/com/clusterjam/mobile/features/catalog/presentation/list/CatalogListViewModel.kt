@@ -41,12 +41,29 @@ class CatalogListViewModel(
     init {
         viewModelScope.launch {
             authRepository.sessionState.collect { session ->
+                if (session == SessionState.Checking || session is SessionState.RecoverableError) {
+                    loadGeneration++
+                    loadJob?.cancel()
+                    loadMoreJob?.cancel()
+                    referencesJob?.cancel()
+                    searchDebounceJob?.cancel()
+                    _uiState.update {
+                        it.copy(
+                            status =
+                                if (it.status == CatalogListStatus.LOADING) CatalogListStatus.IDLE
+                                else it.status,
+                            isRefreshing = false,
+                            isLoadingMore = false,
+                        )
+                    }
+                    return@collect
+                }
                 val nextOwner = (session as? SessionState.Authenticated)?.identity?.userId
                 if (nextOwner != ownerId) {
                     resetForSessionChange(nextOwner)
-                    if (visible && nextOwner != null) {
-                        ensureLoaded()
-                    }
+                }
+                if (visible && nextOwner != null) {
+                    ensureLoaded()
                 }
             }
         }

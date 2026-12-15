@@ -90,6 +90,7 @@
     <string name="auth_recovery_update">Actualizar contraseña</string>
     <string name="auth_recovery_updating">Actualizando…</string>
     <string name="auth_recovery_resend">Solicitar otro código</string>
+    <string name="auth_recovery_resend_countdown">Solicitar otro código en %1$d s</string>
     <string name="auth_recovery_change_email">Usar otro correo</string>
     <string name="auth_recovery_enter_again">Vuelve a ingresar el código y la nueva contraseña, o solicita otro código.</string>
     <string name="auth_recovery_fresh_code">Solicita un nuevo código antes de volver a intentarlo.</string>
