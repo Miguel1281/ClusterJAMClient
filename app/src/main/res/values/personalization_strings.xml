@@ -32,6 +32,7 @@
     <string name="design_template">Plantilla de impresión</string>
     <string name="design_template_number">Plantilla %1$d</string>
     <string name="design_front">Frente</string>
+    <string name="design_thumbnail_unavailable">Imagen no disponible</string>
     <string name="design_back_side">Espalda</string>
     <string name="design_small">Pequeño</string>
     <string name="design_medium">Mediano</string>
@@ -49,8 +50,8 @@
     <string name="design_saved_button">Diseño guardado</string>
     <string name="design_working">Procesando…</string>
     <string name="design_saved">Tu diseño está guardado.</string>
-    <string name="design_copy">Crear una copia editable</string>
-    <string name="design_copied">La copia está lista para editar.</string>
+    <string name="design_copy">Duplicar diseño</string>
+    <string name="design_copied">Puedes editar la copia. Guárdala si quieres conservarla en Mis diseños.</string>
     <string name="design_frozen_hint">Este diseño está congelado. Crea una copia para hacer cambios.</string>
     <string name="design_occupied">Esa zona ya tiene una estampa. Elige una zona vacía.</string>
     <string name="design_conflict">El diseño cambió desde otro lugar. Consulta la versión actual antes de seguir.</string>

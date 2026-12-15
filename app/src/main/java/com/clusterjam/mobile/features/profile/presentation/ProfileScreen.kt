@@ -180,12 +180,12 @@ private fun ProfileContact(state: ProfileUiState) {
             ProfileLoadStatus.READY ->
                 state.snapshot?.profile?.let { profile ->
                     val completed = profile.onboardingStatus == OnboardingStatus.COMPLETED
-                    Text(
-                        stringResource(
-                            if (completed) R.string.profile_completed else R.string.profile_pending,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    if (!completed) {
+                        Text(
+                            stringResource(R.string.profile_pending),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     JamPanel {
                         Column(
                             Modifier.fillMaxWidth().padding(JamSpacing.Large),

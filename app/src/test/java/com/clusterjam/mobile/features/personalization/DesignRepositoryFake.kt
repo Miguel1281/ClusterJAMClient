@@ -7,6 +7,21 @@ internal class DesignRepositoryFake : PersonalizationRepository {
     var templateValue = Designs.template
     var writes = 0
     var copies = 0
+    var purchaseWrites = 0
+    var purchaseWrite: suspend (DesignContent) -> Result<DesignRevision> = { content ->
+        Result.success(
+            DesignRevision(
+                document.copy(
+                    id = Designs.fileId,
+                    variantId = content.variantId,
+                    templateId = content.templateId,
+                    status = DesignStatus.BORRADOR,
+                    applications = content.applications,
+                ),
+                Designs.newTag,
+            ),
+        )
+    }
     var uploads = 0
     var previewReads = 0
     var templatePage: suspend (String?) -> Result<DesignPage<TemplateHeader>> = {
@@ -75,6 +90,11 @@ internal class DesignRepositoryFake : PersonalizationRepository {
     override suspend fun create(content: DesignContent): Result<DesignRevision> {
         writes++
         return write(content)
+    }
+
+    override suspend fun createPurchase(content: DesignContent): Result<DesignRevision> {
+        purchaseWrites++
+        return purchaseWrite(content)
     }
 
     override suspend fun replace(

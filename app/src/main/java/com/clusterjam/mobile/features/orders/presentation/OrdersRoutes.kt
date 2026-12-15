@@ -59,9 +59,7 @@ fun CartRoute(
                 completeProfile = onCompleteProfile,
             ),
         imageLoader = imageLoader,
-        resolvePreviewUrl = { designId, previewId ->
-            viewModel.resolveDesignPreview(designId, previewId).map { it.url }
-        },
+        resolveArtwork = viewModel::resolveArtwork,
         profileCompleted = profileCompleted,
     )
 }

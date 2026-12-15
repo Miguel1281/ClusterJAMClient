@@ -28,22 +28,24 @@ import coil.ImageLoader
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.features.personalization.domain.*
 
-private fun DrawScope.drawGarmentSilhouette(strokeWidthPx: Float) {
+internal fun DrawScope.drawGarmentSilhouette(strokeWidthPx: Float) {
     val w = size.width
     val h = size.height
     val shirt =
         Path().apply {
-            moveTo(w * .30f, h * .08f)
+            // The fixed templates include 350 mm wide back zones on a 500 mm canvas.
+            // Keep the torso wider than that printable area, with visible fabric at either side.
+            moveTo(w * .18f, h * .08f)
             lineTo(w * .39f, h * .045f)
             cubicTo(w * .43f, h * .15f, w * .57f, h * .15f, w * .61f, h * .045f)
-            lineTo(w * .70f, h * .08f)
+            lineTo(w * .82f, h * .08f)
             lineTo(w * .98f, h * .23f)
-            lineTo(w * .86f, h * .43f)
-            lineTo(w * .75f, h * .35f)
-            lineTo(w * .75f, h * .96f)
-            lineTo(w * .25f, h * .96f)
-            lineTo(w * .25f, h * .35f)
-            lineTo(w * .14f, h * .43f)
+            lineTo(w * .94f, h * .43f)
+            lineTo(w * .88f, h * .35f)
+            lineTo(w * .88f, h * .96f)
+            lineTo(w * .12f, h * .96f)
+            lineTo(w * .12f, h * .35f)
+            lineTo(w * .06f, h * .43f)
             lineTo(w * .02f, h * .23f)
             close()
         }
@@ -89,6 +91,7 @@ internal fun DesignBoard(
     sideOverride: DesignSide? = null,
     interactive: Boolean = true,
     boardHeight: Dp = 330.dp,
+    compact: Boolean = false,
 ) {
     val template = state.template ?: return
     val activeSide = sideOverride ?: state.side
@@ -101,7 +104,7 @@ internal fun DesignBoard(
         Modifier.fillMaxWidth()
             .height(boardHeight)
             .background(Color(0xFFF0EDE7), RoundedCornerShape(20.dp))
-            .padding(if (interactive) 16.dp else 10.dp),
+            .padding(if (compact) 4.dp else if (interactive) 16.dp else 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         val ratio = (dimensions.width / dimensions.height).toFloat()
@@ -117,26 +120,27 @@ internal fun DesignBoard(
 
         Box(boardModifier) {
             Canvas(Modifier.fillMaxSize()) {
-                drawGarmentSilhouette(2.dp.toPx())
-                zones.forEach { zone ->
-                    val isSelected = interactive && zone.id == state.selectedZoneId
-                    drawRect(
-                        when {
-                            isSelected -> zoneBorderActive
-                            else -> Color(0xFFB7B0A4)
-                        },
-                        Offset((zone.x * scale).toFloat(), (zone.y * scale).toFloat()),
-                        Size((zone.width * scale).toFloat(), (zone.height * scale).toFloat()),
-                        style =
-                            Stroke(
-                                if (isSelected) 2.dp.toPx() else 1.dp.toPx(),
-                                pathEffect =
-                                    PathEffect.dashPathEffect(
-                                        floatArrayOf(7.dp.toPx(), 5.dp.toPx()),
-                                    ),
-                            ),
-                    )
-                }
+                drawGarmentSilhouette((if (compact) 1.dp else 2.dp).toPx())
+                if (!compact)
+                    zones.forEach { zone ->
+                        val isSelected = interactive && zone.id == state.selectedZoneId
+                        drawRect(
+                            when {
+                                isSelected -> zoneBorderActive
+                                else -> Color(0xFFB7B0A4)
+                            },
+                            Offset((zone.x * scale).toFloat(), (zone.y * scale).toFloat()),
+                            Size((zone.width * scale).toFloat(), (zone.height * scale).toFloat()),
+                            style =
+                                Stroke(
+                                    if (isSelected) 2.dp.toPx() else 1.dp.toPx(),
+                                    pathEffect =
+                                        PathEffect.dashPathEffect(
+                                            floatArrayOf(7.dp.toPx(), 5.dp.toPx()),
+                                        ),
+                                ),
+                        )
+                    }
             }
 
             // Accessible zone markers & empty zone numbers

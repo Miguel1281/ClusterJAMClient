@@ -12,6 +12,7 @@ import coil.ImageLoader
 import com.clusterjam.mobile.R
 import com.clusterjam.mobile.features.orders.domain.OrdersFailure
 import com.clusterjam.mobile.features.orders.domain.OrdersFailureReason
+import com.clusterjam.mobile.features.personalization.domain.PersonalizationFailure
 import kotlinx.coroutines.launch
 
 @Composable
@@ -72,15 +73,24 @@ fun PersonalizationRoute(
             }
         }
     }
-    fun submitDesign(variantId: String, designId: String, quantity: Int, checkout: Boolean) {
+    fun submitDesign(quantity: Int, checkout: Boolean) {
         val submit = (if (checkout) onPayNow else onAddToCart) ?: return
         if (cartAdding) return
         cartAdding = true
         cartFeedbackRes = null
         cartFeedbackIsError = false
         scope.launch {
-            val result = submit(variantId, designId, quantity)
-            cartAdding = false
+            val result =
+                try {
+                    model
+                        .preparePurchase()
+                        .fold(
+                            onSuccess = { submit(it.variantId, it.id, quantity) },
+                            onFailure = { Result.failure(it) },
+                        )
+                } finally {
+                    cartAdding = false
+                }
             result.fold(
                 onSuccess = {
                     model.close()
@@ -88,6 +98,7 @@ fun PersonalizationRoute(
                     destination?.invoke()
                 },
                 onFailure = { error ->
+                    if (error is PersonalizationFailure) return@fold
                     cartFeedbackIsError = true
                     cartFeedbackRes =
                         when ((error as? OrdersFailure)?.reason) {
@@ -102,7 +113,7 @@ fun PersonalizationRoute(
     }
     BackHandler(onBack = ::back)
     PersonalizationScreen(
-        state,
+        state.copy(busy = state.busy || cartAdding),
         DesignActions(
             back = ::back,
             catalog = {
@@ -137,14 +148,14 @@ fun PersonalizationRoute(
             analyze = model::analyze,
             addToCart =
                 if (onAddToCart != null) {
-                    { variantId, designId, quantity ->
-                        submitDesign(variantId, designId, quantity, false)
+                    { quantity ->
+                        submitDesign(quantity, false)
                     }
                 } else null,
             payNow =
                 if (onPayNow != null) {
-                    { variantId, designId, quantity ->
-                        submitDesign(variantId, designId, quantity, true)
+                    { quantity ->
+                        submitDesign(quantity, true)
                     }
                 } else null,
             openCart =
@@ -159,6 +170,7 @@ fun PersonalizationRoute(
             imageLoader,
             model::resolveArtwork,
             model::resolvePrint,
+            model::loadLibraryThumbnail,
         ),
         cartAdding = cartAdding,
         cartFeedbackRes = cartFeedbackRes,

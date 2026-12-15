@@ -174,6 +174,12 @@ class PersonalizationRepositoryImpl(
         }
     }
 
+    override suspend fun createPurchase(content: DesignContent) = capture {
+        revision(request { api.createPurchase(it, content.wire()) }).also {
+            verifyContent(it.design, content)
+        }
+    }
+
     override suspend fun replace(id: String, etag: String, content: DesignContent) = capture {
         id(id)
         strongEtag(etag)

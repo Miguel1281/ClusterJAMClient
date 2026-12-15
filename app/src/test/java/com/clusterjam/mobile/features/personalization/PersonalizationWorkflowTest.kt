@@ -660,7 +660,7 @@ class PersonalizationWorkflowTest {
         assertEquals(0, repo.previewReads)
         assertTrue(vm.uiState.value.readyForCart)
         vm.choosePrint(Designs.print)
-        assertFalse(vm.uiState.value.readyForCart)
+        assertTrue(vm.uiState.value.readyForCart)
         vm.save()
         advanceUntilIdle()
         assertTrue(vm.uiState.value.readyForCart)
@@ -674,57 +674,95 @@ class PersonalizationWorkflowTest {
     }
 
     @Test
-    fun copyOfFrozenDesignLoadsItsNewTemplateAndBecomesEditable() = runTest {
+    fun duplicateIsLocalAndOnlySavingAddsItToTheLibrary() = runTest {
         val repo =
             DesignRepositoryFake().apply {
                 document = document.copy(status = DesignStatus.CONGELADO)
             }
+        val original = repo.document
         val vm = open(repo)
-        repo.copyResult = {
+        vm.copyDesign()
+        vm.copyDesign()
+        assertEquals(0, repo.copies)
+        assertEquals(0, repo.writes)
+        assertNull(vm.uiState.value.saved)
+        assertTrue(vm.uiState.value.dirty)
+        assertTrue(vm.uiState.value.editable)
+        assertEquals(original.applications, vm.uiState.value.selections)
+        assertEquals(PersonalizationNotice.COPIED, vm.uiState.value.notice)
+        repo.write = { content ->
             Result.success(
                 DesignRevision(
-                    repo.document.copy(
+                    original.copy(
                         id = Designs.fileId,
-                        templateId = Designs.owner,
                         status = DesignStatus.BORRADOR,
+                        applications = content.applications,
                     ),
                     Designs.newTag,
                 ),
             )
         }
-        repo.readTemplate = {
-            Result.success(Designs.template.copy(id = Designs.owner, zones = listOf(Designs.back)))
-        }
-        vm.copyDesign()
+        vm.save()
+        assertEquals(1, repo.writes)
         assertEquals(Designs.fileId, vm.uiState.value.saved?.id)
-        assertEquals(DesignSide.BACK, vm.uiState.value.side)
-        assertTrue(vm.uiState.value.editable)
-        assertEquals(PersonalizationNotice.COPIED, vm.uiState.value.notice)
+        assertEquals(original, repo.document)
         vm.onHidden()
     }
 
     @Test
-    fun uncertainCopyCannotBeRetriedAndUnavailableTemplateStaysReadOnly() = runTest {
+    fun buyingWithoutSavingUsesAHiddenSnapshotAndReusesItOnRetry() = runTest {
         val repo = DesignRepositoryFake()
+        val vm = new(repo)
+        vm.choosePrint(Designs.print)
+        assertNull(vm.uiState.value.saved)
+        assertTrue(vm.uiState.value.readyForCart)
+        val purchase = vm.preparePurchase().getOrThrow()
+        assertEquals(Designs.fileId, purchase.id)
+        assertEquals(vm.uiState.value.selections, purchase.applications)
+        assertEquals(0, repo.writes)
+        assertEquals(1, repo.purchaseWrites)
+        assertNull(vm.uiState.value.saved)
+        assertTrue(vm.uiState.value.dirty)
+        assertEquals(purchase, vm.preparePurchase().getOrThrow())
+        assertEquals(1, repo.purchaseWrites)
+        vm.scaleSelectedBy(0.9)
+        vm.preparePurchase().getOrThrow()
+        assertEquals(2, repo.purchaseWrites)
+        vm.onHidden()
+    }
+
+    @Test
+    fun buyingUnsavedChangesLeavesTheLibraryDesignUnchangedAndEditable() = runTest {
+        val repo = DesignRepositoryFake()
+        val original = repo.document
         val vm = open(repo)
-        repo.copyResult = { failed(PersonalizationFailureReason.NETWORK) }
-        vm.copyDesign()
-        vm.copyDesign()
-        assertEquals(1, repo.copies)
-        assertTrue(vm.uiState.value.uncertain)
-        vm.reload(true)
-        repo.copyResult = {
-            Result.success(
-                DesignRevision(
-                    repo.document.copy(id = Designs.fileId, templateId = Designs.owner),
-                    Designs.newTag,
-                ),
-            )
-        }
-        repo.readTemplate = { failed(PersonalizationFailureReason.NOT_FOUND) }
-        vm.copyDesign()
-        assertNull(vm.uiState.value.template)
-        assertEquals(PersonalizationFailureReason.NOT_FOUND, vm.uiState.value.error)
+        vm.scaleSelectedBy(0.9)
+        val purchase = vm.preparePurchase().getOrThrow()
+        assertNotEquals(original.id, purchase.id)
+        assertEquals(vm.uiState.value.selections, purchase.applications)
+        assertEquals(original, vm.uiState.value.saved)
+        assertEquals(original, repo.document)
+        assertEquals(0, repo.writes)
+        assertTrue(vm.uiState.value.editable)
+        assertTrue(vm.uiState.value.dirty)
+        vm.onHidden()
+    }
+
+    @Test
+    fun purchaseRegistrationFailureCanBeRetriedWithoutSavingInTheLibrary() = runTest {
+        val repo = DesignRepositoryFake()
+        val success = repo.purchaseWrite
+        repo.purchaseWrite = { failed(PersonalizationFailureReason.NETWORK) }
+        val vm = new(repo)
+        vm.choosePrint(Designs.print)
+        assertTrue(vm.preparePurchase().isFailure)
+        assertEquals(PersonalizationFailureReason.NETWORK, vm.uiState.value.error)
+        assertFalse(vm.uiState.value.uncertain)
+        assertFalse(vm.uiState.value.busy)
+        repo.purchaseWrite = success
+        assertTrue(vm.preparePurchase().isSuccess)
+        assertEquals(0, repo.writes)
+        assertEquals(2, repo.purchaseWrites)
         vm.onHidden()
     }
 

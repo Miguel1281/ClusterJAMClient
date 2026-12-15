@@ -257,8 +257,8 @@ class OrdersScreensJvmTest {
         assertEquals(itemId to 1, updatedQty)
         compose.onNodeWithContentDescription(str(R.string.cart_item_remove)).performClick()
         assertEquals(itemId, removedId)
-        compose.onNodeWithText(str(R.string.cart_quote_action)).performClick()
-        assertTrue(quoted)
+        compose.onNodeWithText(str(R.string.cart_quote_action)).assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.cart_checkout_pending)).assertIsNotEnabled()
 
         // Delivery shipping: loading, error, empty, unsupported address, valid quote & checkout
         compose.runOnIdle {
@@ -316,6 +316,7 @@ class OrdersScreensJvmTest {
             state =
                 state.copy(
                     addresses = listOf(sampleAddress()),
+                    addressesError = false,
                     selectedAddressId = addressId,
                     quote = sampleQuote(DeliveryMode.ENVIO),
                     notice = CartNotice.QUOTE_READY,
@@ -331,15 +332,15 @@ class OrdersScreensJvmTest {
         compose.onNodeWithText(str(R.string.cart_checkout_action, "$376.00 MXN")).performClick()
         assertTrue(checkedOut)
 
-        // Expired quote shows requote button
+        // Expiration requests an automatic update and blocks checkout with the old total.
+        compose.runOnIdle { quoted = false }
         compose.runOnIdle {
             state =
                 state.copy(quote = sampleQuote(DeliveryMode.ENVIO, expiresAtMillis = now - 1000L))
         }
-        compose
-            .onNodeWithTag("cartList")
-            .performScrollToNode(hasText(str(R.string.cart_quote_requote)))
-        compose.onNodeWithText(str(R.string.cart_quote_requote)).assertExists()
+        compose.onNodeWithText(str(R.string.cart_quote_requote)).assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.cart_checkout_pending)).assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(quoted) }
 
         // Error feedback and the corresponding recovery actions
         compose.runOnIdle {

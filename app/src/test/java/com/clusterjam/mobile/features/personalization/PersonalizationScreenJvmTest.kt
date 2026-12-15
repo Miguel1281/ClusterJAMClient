@@ -71,6 +71,32 @@ class PersonalizationScreenJvmTest {
     }
 
     @Test
+    fun libraryComposesGarmentSidesAndKeepsCardNavigation() {
+        var opened: String? = null
+        val preview =
+            GarmentPreview(
+                template,
+                listOf(
+                    Designs.selection,
+                    Designs.selection.copy(
+                        zoneId = Designs.secondZone,
+                        zoneSizeId = Designs.secondSize,
+                    ),
+                ),
+            )
+        show(
+            { PersonalizationUiState(designs = listOf(Designs.design)) },
+            DesignActions(open = { opened = it }),
+            DesignImages(thumbnail = { Result.success(preview) }),
+        )
+        compose.onNodeWithTag("garmentThumbnail_FRONT", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("garmentThumbnail_BACK", useUnmergedTree = true).assertIsDisplayed()
+        compose.onAllNodesWithTag("designBoard", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("designCard").performClick()
+        assertEquals(Designs.designId, opened)
+    }
+
+    @Test
     fun emptyLibraryOffersCatalogAndBackNavigation() {
         var catalog = false
         var back = false
@@ -265,7 +291,7 @@ class PersonalizationScreenJvmTest {
     fun savedDesignCanBePurchasedWithoutPreviewControls() {
         show(
             { editor.copy(saved = Designs.design, dirty = false) },
-            DesignActions(addToCart = { _, _, _ -> }, payNow = { _, _, _ -> }),
+            DesignActions(addToCart = {}, payNow = {}),
         )
         compose.onNodeWithText("Consultar vistas previas").assertDoesNotExist()
         compose.onNodeWithText("Ver frente y espalda").assertDoesNotExist()
@@ -290,7 +316,7 @@ class PersonalizationScreenJvmTest {
         )
         click(R.string.design_analyze)
         compose.onNodeWithText(label(R.string.design_analyze)).assertDoesNotExist()
-        compose.onNodeWithText(label(R.string.design_copy)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.design_copy)).assertExists()
         scroll(label(R.string.design_estimate_hint))
         compose.onNodeWithText(label(R.string.design_estimate_hint)).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.design_resolution_warning)).assertIsDisplayed()

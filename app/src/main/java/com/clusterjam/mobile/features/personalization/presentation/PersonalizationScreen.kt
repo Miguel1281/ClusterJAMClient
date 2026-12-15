@@ -62,9 +62,9 @@ class DesignActions(
     val save: () -> Unit = {},
     val copy: () -> Unit = {},
     val analyze: () -> Unit = {},
-    val addToCart: ((variantId: String, designId: String, quantity: Int) -> Unit)? = null,
+    val addToCart: ((quantity: Int) -> Unit)? = null,
     val openCart: (() -> Unit)? = null,
-    val payNow: ((variantId: String, designId: String, quantity: Int) -> Unit)? = null,
+    val payNow: ((quantity: Int) -> Unit)? = null,
 )
 
 class DesignImages(
@@ -73,6 +73,9 @@ class DesignImages(
         Result.failure(IllegalStateException())
     },
     val print: suspend (PrintArtwork) -> Result<SignedDesignImage> = {
+        Result.failure(IllegalStateException())
+    },
+    val thumbnail: suspend (SavedDesign) -> Result<GarmentPreview> = {
         Result.failure(IllegalStateException())
     },
 )
@@ -148,7 +151,7 @@ fun PersonalizationScreen(
                     }
                 }
             } else if (!state.editor) {
-                Library(state, actions)
+                Library(state, actions, images)
             } else {
                 when (state.step) {
                     EditorStep.CHOOSE_TEMPLATE -> TemplateChooser(state, actions)
@@ -192,7 +195,7 @@ fun PersonalizationScreen(
 }
 
 @Composable
-private fun Library(state: PersonalizationUiState, actions: DesignActions) {
+private fun Library(state: PersonalizationUiState, actions: DesignActions, images: DesignImages) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(24.dp),
@@ -251,21 +254,7 @@ private fun Library(state: PersonalizationUiState, actions: DesignActions) {
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(72.dp)
-                            .background(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                RoundedCornerShape(14.dp),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_tshirt),
-                            null,
-                            Modifier.size(30.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    SavedDesignThumbnail(design, images, Modifier.width(108.dp).height(120.dp))
                     Column(
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1247,7 +1236,7 @@ private fun SavedDesignSection(
                 )
                 Muted(stringResource(R.string.design_estimate_hint), small = true)
             }
-            if (state.frozen)
+            if (state.saved != null)
                 OutlinedButton(
                     onClick = actions.copy,
                     enabled = !state.busy,
@@ -1303,7 +1292,7 @@ private fun EditorBottomBarContent(
             TextButton(onClick = goCart) { Text(stringResource(R.string.design_go_to_cart)) }
         }
     val savedDesign = state.saved
-    if (savedDesign != null && state.readyForCart && actions.addToCart != null) {
+    if (state.purchaseContentReady && actions.addToCart != null) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1342,7 +1331,7 @@ private fun EditorBottomBarContent(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = {
-                    actions.addToCart.invoke(savedDesign.variantId, savedDesign.id, cartQuantity)
+                    actions.addToCart.invoke(cartQuantity)
                 },
                 enabled = !cartAdding && !state.busy,
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("addDesignToCart"),
@@ -1352,7 +1341,7 @@ private fun EditorBottomBarContent(
             }
             actions.payNow?.let { pay ->
                 Button(
-                    onClick = { pay(savedDesign.variantId, savedDesign.id, cartQuantity) },
+                    onClick = { pay(cartQuantity) },
                     enabled = !cartAdding && !state.busy,
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("payForDesign"),
                     shape = RoundedCornerShape(14.dp),
@@ -1361,20 +1350,8 @@ private fun EditorBottomBarContent(
                 }
             }
         }
-        if (showReviewButton && state.canReview) {
-            OutlinedButton(
-                onClick = actions.openReview,
-                enabled = !state.busy && !cartAdding,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("reviewDesign"),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Text(stringResource(R.string.design_review_button))
-            }
-        }
-        if (state.frozen) {
-            Muted(stringResource(R.string.design_frozen_hint), small = true)
-        }
-    } else if (!state.frozen) {
+    }
+    if (!state.frozen) {
         if (showReviewButton && state.canReview) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1423,6 +1400,7 @@ private fun EditorBottomBarContent(
         }
         if (
             savedDesign != null &&
+                !state.purchaseContentReady &&
                 !state.dirty &&
                 !state.conflict &&
                 !state.uncertain &&

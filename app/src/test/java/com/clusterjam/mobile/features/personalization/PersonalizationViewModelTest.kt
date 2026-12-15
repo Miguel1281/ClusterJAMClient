@@ -60,6 +60,14 @@ class PersonalizationViewModelTest {
             return write(content)
         }
 
+        override suspend fun createPurchase(content: DesignContent) =
+            Result.success(
+                DesignRevision(
+                    document.copy(id = Designs.fileId, applications = content.applications),
+                    etag,
+                ),
+            )
+
         override suspend fun replace(
             id: String,
             etag: String,
