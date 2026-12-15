@@ -43,11 +43,14 @@
     <string name="cart_addresses_retry">Reintentar direcciones</string>
     <string name="cart_address_unsupported">Solo se admiten direcciones en México (MX) con código postal de 5 dígitos.</string>
     <string name="cart_address_default">Predeterminada</string>
-    <string name="cart_quote_section">Cotización del servidor</string>
+    <string name="cart_quote_section">Resumen del pedido</string>
     <string name="cart_quote_action">Calcular cotización</string>
     <string name="cart_quote_requote">Recotizar pedido</string>
     <string name="cart_quote_loading">Calculando precios y disponibilidad…</string>
-    <string name="cart_quote_hint">La cotización congela el precio final en MXN durante 5 minutos antes de confirmar tu compra.</string>
+    <string name="cart_quote_hint">El total se actualiza automáticamente al cambiar tu pedido o la entrega.</string>
+    <string name="cart_quote_retry">Reintentar</string>
+    <string name="cart_quote_address_needed">Selecciona una dirección de entrega válida para ver el total.</string>
+    <string name="cart_checkout_pending">Continuar al pago</string>
     <string name="cart_quote_valid">Vigente · expira en %1$s</string>
     <string name="cart_quote_expired">Cotización expirada · calcula una nueva para continuar</string>
     <string name="cart_quote_merchandise">Prendas</string>
@@ -60,10 +63,10 @@
 
     <!-- Cart Notices -->
     <string name="cart_notice_added">Prenda agregada al carrito.</string>
-    <string name="cart_notice_updated">Cantidad actualizada. Recotiza antes de confirmar.</string>
+    <string name="cart_notice_updated">Cantidad actualizada.</string>
     <string name="cart_notice_removed">Prenda eliminada del carrito.</string>
     <string name="cart_notice_quote_ready">Cotización lista. Revisa el total y confirma tu pedido.</string>
-    <string name="cart_notice_quote_expired">La cotización expiró. Calcula una nueva cotización.</string>
+    <string name="cart_notice_quote_expired">Estamos actualizando el total de tu pedido.</string>
     <string name="cart_notice_refreshed">El carrito cambió y se actualizó con la versión vigente.</string>
 
     <!-- Orders List -->
@@ -151,8 +154,8 @@
     <string name="orders_error_stale">La información cambió recientemente. Actualizamos el estado para que puedas continuar.</string>
     <string name="orders_error_conflict">La operación entra en conflicto con el estado actual (prenda duplicada, sin existencia o cambio de estado).</string>
     <string name="orders_error_profile_incomplete">Completa tus datos de contacto en tu perfil antes de confirmar la compra.</string>
-    <string name="orders_error_quote_unavailable">La cotización expiró o ya fue utilizada. Calcula una nueva cotización.</string>
-    <string name="orders_error_quote_changed">El carrito o los precios cambiaron. Calcula una nueva cotización.</string>
+    <string name="orders_error_quote_unavailable">El total necesita actualizarse antes de continuar al pago.</string>
+    <string name="orders_error_quote_changed">El carrito o los precios cambiaron. Estamos actualizando el total.</string>
     <string name="orders_error_design_not_ready">El diseño aún no está listo o cambió. Revisa sus vistas previas antes de continuar.</string>
     <string name="orders_error_shipping_unavailable">El envío a domicilio no está disponible temporalmente. Puedes continuar con recolección en tienda.</string>
     <string name="orders_error_shipping_unsupported">La dirección seleccionada no es válida para envío. Debe estar en México (MX) con código postal de 5 dígitos.</string>

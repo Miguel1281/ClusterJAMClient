@@ -30,6 +30,9 @@ import com.clusterjam.mobile.core.ui.theme.JamColors
 import com.clusterjam.mobile.core.ui.theme.JamSpacing
 import com.clusterjam.mobile.features.catalog.domain.formatting.MxnPriceFormatter
 import com.clusterjam.mobile.features.orders.domain.*
+import com.clusterjam.mobile.features.personalization.domain.DesignSelection
+import com.clusterjam.mobile.features.personalization.domain.SignedDesignImage
+import com.clusterjam.mobile.features.personalization.presentation.GarmentThumbnail
 import com.clusterjam.mobile.features.profile.domain.model.CustomerAddress
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -53,7 +56,7 @@ fun CartScreen(
     state: CartUiState,
     actions: CartActions = CartActions(),
     imageLoader: ImageLoader? = null,
-    resolvePreviewUrl: suspend (designId: String, previewId: String) -> Result<String> = { _, _ ->
+    resolveArtwork: suspend (DesignSelection) -> Result<SignedDesignImage> = {
         Result.failure(IllegalStateException())
     },
     nowMillisProvider: () -> Long = { System.currentTimeMillis() },
@@ -68,9 +71,12 @@ fun CartScreen(
         }
     }
 
-    val quoteValid = state.quoteMatchesSelection(currentNow)
-    val quoteRemaining =
-        state.quote?.let { (it.expiresAtMillis - currentNow).coerceAtLeast(0L) } ?: 0L
+    val expired = state.quote?.let { currentNow >= it.expiresAtMillis } == true
+    val requestQuote by rememberUpdatedState(actions.requestQuote)
+    LaunchedEffect(state.quote?.quoteId, expired) {
+        if (expired) requestQuote()
+    }
+    val quoteValid = state.canConfirmCheckout(currentNow)
     val errorRes =
         state.error?.let(::ordersErrorRes)
             ?: when {
@@ -180,9 +186,9 @@ fun CartScreen(
                             item = item,
                             visual = state.itemVisuals[item.designId],
                             quoteLine = quoteLinesByItem[item.itemId],
-                            enabled = !state.busy && !state.quoting && !state.checkingOut,
+                            enabled = !state.busy && !state.checkingOut,
                             imageLoader = imageLoader,
-                            resolvePreviewUrl = resolvePreviewUrl,
+                            resolveArtwork = resolveArtwork,
                             onDecrease = { actions.updateQuantity(item.itemId, item.quantity - 1) },
                             onIncrease = { actions.updateQuantity(item.itemId, item.quantity + 1) },
                             onRemove = { actions.removeItem(item.itemId) },
@@ -200,7 +206,6 @@ fun CartScreen(
                         QuoteSection(
                             state = state,
                             quoteValid = quoteValid,
-                            quoteRemainingMillis = quoteRemaining,
                             onRequestQuote = actions.requestQuote,
                         )
                     }
@@ -229,36 +234,25 @@ fun CartScreen(
                             }
                         }
                         val activeQuote = state.quote
-                        if (activeQuote != null && quoteValid) {
-                            PrimaryButton(
-                                text =
-                                    if (state.checkingOut) {
+                        PrimaryButton(
+                            text =
+                                when {
+                                    state.checkingOut ->
                                         stringResource(R.string.cart_checkout_loading)
-                                    } else {
+                                    state.quoting || state.busy ->
+                                        stringResource(R.string.cart_quote_loading)
+                                    activeQuote != null && quoteValid ->
                                         stringResource(
                                             R.string.cart_checkout_action,
                                             MxnPriceFormatter.format(activeQuote.totalCents),
                                         )
-                                    },
-                                onClick = actions.confirmCheckout,
-                                enabled = profileCompleted && state.canConfirmCheckout(currentNow),
-                                loading = state.checkingOut,
-                                showArrow = true,
-                            )
-                        } else {
-                            PrimaryButton(
-                                text =
-                                    if (state.quoting) {
-                                        stringResource(R.string.cart_quote_loading)
-                                    } else {
-                                        stringResource(R.string.cart_quote_action)
-                                    },
-                                onClick = actions.requestQuote,
-                                enabled = state.canRequestQuote,
-                                loading = state.quoting,
-                                showArrow = false,
-                            )
-                        }
+                                    else -> stringResource(R.string.cart_checkout_pending)
+                                },
+                            onClick = actions.confirmCheckout,
+                            enabled = profileCompleted && quoteValid,
+                            loading = state.checkingOut || state.quoting,
+                            showArrow = true,
+                        )
                     }
                 }
             }
@@ -310,7 +304,7 @@ private fun CartItemCard(
     quoteLine: QuoteLine?,
     enabled: Boolean,
     imageLoader: ImageLoader?,
-    resolvePreviewUrl: suspend (String, String) -> Result<String>,
+    resolveArtwork: suspend (DesignSelection) -> Result<SignedDesignImage>,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
     onRemove: () -> Unit,
@@ -327,36 +321,13 @@ private fun CartItemCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Box(
-                    Modifier.size(80.dp)
-                        .background(
-                            MaterialTheme.colorScheme.background,
-                            RoundedCornerShape(14.dp),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val previewId = visual?.frontPreviewId
-                    if (previewId != null) {
-                        SignedOrderImage(
-                            cacheKey = "${item.designId}:$previewId",
-                            contentDescription =
-                                stringResource(
-                                    R.string.cart_item_title,
-                                    item.designId.take(8).uppercase(Locale.ROOT),
-                                ),
-                            imageLoader = imageLoader,
-                            resolveUrl = { resolvePreviewUrl(item.designId, previewId) },
-                            modifier = Modifier.fillMaxSize().padding(6.dp),
-                        )
-                    } else {
-                        Icon(
-                            painterResource(R.drawable.ic_tshirt),
-                            contentDescription = null,
-                            modifier = Modifier.size(38.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                GarmentThumbnail(
+                    preview = visual?.garmentPreview,
+                    imageLoader = imageLoader,
+                    resolve = resolveArtwork,
+                    modifier = Modifier.width(108.dp).height(120.dp),
+                    loading = visual == null,
+                )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         stringResource(
@@ -463,7 +434,7 @@ private fun DeliverySection(state: CartUiState, actions: CartActions) {
             subtitle = stringResource(R.string.cart_delivery_pickup_desc),
             iconRes = R.drawable.ic_store,
             selected = state.deliveryMode == DeliveryMode.RECOLECCION,
-            enabled = !state.checkingOut && !state.quoting,
+            enabled = !state.busy && !state.checkingOut,
             onClick = { actions.selectDeliveryMode(DeliveryMode.RECOLECCION) },
             testTag = "deliveryPickup",
         )
@@ -472,7 +443,7 @@ private fun DeliverySection(state: CartUiState, actions: CartActions) {
             subtitle = stringResource(R.string.cart_delivery_shipping_desc),
             iconRes = R.drawable.ic_shipping,
             selected = state.deliveryMode == DeliveryMode.ENVIO,
-            enabled = !state.checkingOut && !state.quoting,
+            enabled = !state.busy && !state.checkingOut,
             onClick = { actions.selectDeliveryMode(DeliveryMode.ENVIO) },
             testTag = "deliveryShipping",
         )
@@ -509,7 +480,7 @@ private fun DeliverySection(state: CartUiState, actions: CartActions) {
                                 AddressChoiceRow(
                                     address = address,
                                     selected = address.id == state.selectedAddressId,
-                                    enabled = !state.checkingOut && !state.quoting,
+                                    enabled = !state.busy && !state.checkingOut,
                                     onClick = { actions.selectAddress(address.id) },
                                 )
                             }
@@ -630,7 +601,6 @@ private fun AddressChoiceRow(
 private fun QuoteSection(
     state: CartUiState,
     quoteValid: Boolean,
-    quoteRemainingMillis: Long,
     onRequestQuote: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -639,7 +609,7 @@ private fun QuoteSection(
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { heading() },
         )
-        val quote = state.quote
+        val quote = state.quote?.takeIf { quoteValid }
         if (quote == null) {
             JamPanel {
                 Column(
@@ -647,10 +617,25 @@ private fun QuoteSection(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        stringResource(R.string.cart_quote_hint),
+                        stringResource(
+                            when {
+                                state.quoting || state.busy || state.loadingAddresses ->
+                                    R.string.cart_quote_loading
+                                state.error != null -> ordersErrorRes(state.error)
+                                state.deliveryMode == DeliveryMode.ENVIO &&
+                                    !state.selectedAddressSupported ->
+                                    R.string.cart_quote_address_needed
+                                else -> R.string.cart_quote_hint
+                            },
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (state.error != null && state.canRequestQuote) {
+                        TextButton(onClick = onRequestQuote) {
+                            Text(stringResource(R.string.cart_quote_retry))
+                        }
+                    }
                 }
             }
         } else {
@@ -659,27 +644,6 @@ private fun QuoteSection(
                     Modifier.fillMaxWidth().padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
-                        color =
-                            if (quoteValid) JamColors.SuccessBackground
-                            else JamColors.ErrorBackground,
-                        shape = RoundedCornerShape(50),
-                    ) {
-                        Text(
-                            text =
-                                if (quoteValid) {
-                                    stringResource(
-                                        R.string.cart_quote_valid,
-                                        formatCountdown(quoteRemainingMillis),
-                                    )
-                                } else {
-                                    stringResource(R.string.cart_quote_expired)
-                                },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (quoteValid) JamColors.Success else JamColors.Error,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
                     SummaryAmountRow(
                         label = stringResource(R.string.cart_quote_merchandise),
                         value = MxnPriceFormatter.format(quote.merchandiseCents),
@@ -714,16 +678,6 @@ private fun QuoteSection(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
-                    }
-                    if (!quoteValid) {
-                        OutlinedButton(
-                            onClick = onRequestQuote,
-                            enabled = state.canRequestQuote,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            Text(stringResource(R.string.cart_quote_requote))
-                        }
                     }
                 }
             }

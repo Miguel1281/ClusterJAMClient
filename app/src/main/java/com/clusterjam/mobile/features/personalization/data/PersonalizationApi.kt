@@ -52,6 +52,12 @@ interface PersonalizationApi {
     @POST("api/v1/designs")
     fun create(@Header("Authorization") auth: String, @Body content: JsonObject): Call<JsonObject>
 
+    @POST("api/v1/designs/purchase-drafts")
+    fun createPurchase(
+        @Header("Authorization") auth: String,
+        @Body content: JsonObject,
+    ): Call<JsonObject>
+
     @PUT("api/v1/designs/{id}")
     fun replace(
         @Header("Authorization") auth: String,

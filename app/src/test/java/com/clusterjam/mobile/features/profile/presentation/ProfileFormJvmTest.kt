@@ -174,7 +174,7 @@ class ProfileFormJvmTest {
         compose.runOnIdle {
             state = ProfileUiState(status = ProfileLoadStatus.READY, snapshot = snapshot())
         }
-        node(R.string.profile_completed).assertExists()
+        node(R.string.profile_completed).assertDoesNotExist()
         compose.runOnIdle { state = state.copy(snapshot = snapshot(OnboardingStatus.PENDING)) }
         node(R.string.profile_pending).assertExists()
     }

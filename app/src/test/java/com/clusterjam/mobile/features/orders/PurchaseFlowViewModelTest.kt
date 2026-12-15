@@ -11,11 +11,15 @@ import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepositor
 import com.clusterjam.mobile.testutils.FakeAuthRepository
 import com.clusterjam.mobile.testutils.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +45,124 @@ class PurchaseFlowViewModelTest {
     private val secondAddressId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc"
     private val revisionHex = "b".repeat(64)
     private var currentNow = 1_700_000_000_000L
+
+    @Test
+    fun cartAutomaticallyQuotesVisibleChangesAndStopsWhenEmpty() = runTest {
+        val orders = FakeOrdersRepository()
+        orders.seedItem(CartItem(itemId, variantId, designId, 1))
+        val vm =
+            CartViewModel(
+                orders,
+                FakePersonalizationRepository(userId, variantId, designId, revisionHex),
+                FakeProfileRepository(addressId, secondAddressId),
+                authenticatedAuth(),
+                nowMillis = { currentNow },
+            )
+        vm.preloadIfNeeded()
+        advanceUntilIdle()
+        assertTrue(orders.quoteRequests.isEmpty())
+        vm.onVisible()
+        advanceUntilIdle()
+        assertEquals(1, orders.quoteRequests.size)
+        assertTrue(vm.uiState.value.canConfirmCheckout(currentNow))
+        vm.updateItemQuantity(itemId, 3)
+        assertFalse(vm.uiState.value.canConfirmCheckout(currentNow))
+        advanceUntilIdle()
+        assertEquals(3, vm.uiState.value.quote?.lines?.single()?.quantity)
+        assertEquals(vm.uiState.value.cart?.version, vm.uiState.value.quote?.cartVersion)
+        vm.updateItemQuantity(itemId, 2)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.quote?.lines?.single()?.quantity)
+        assertEquals(3, orders.quoteRequests.size)
+        vm.removeItem(itemId)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.hasItems)
+        assertNull(vm.uiState.value.quote)
+        assertEquals(3, orders.quoteRequests.size)
+        vm.onHidden()
+    }
+
+    @Test
+    fun deliveryChangesDiscardLateQuotesAndCoalesceAddressChanges() = runTest {
+        val orders = FakeOrdersRepository()
+        orders.seedItem(CartItem(itemId, variantId, designId, 1))
+        var responses = 0
+        orders.beforeQuoteReturn = {
+            if (++responses == 1) withContext(NonCancellable) { delay(1_000L) }
+        }
+        val vm =
+            CartViewModel(
+                orders,
+                FakePersonalizationRepository(userId, variantId, designId, revisionHex),
+                FakeProfileRepository(addressId, secondAddressId),
+                authenticatedAuth(),
+                nowMillis = { currentNow },
+            )
+        vm.onVisible()
+        advanceTimeBy(351)
+        runCurrent()
+        assertEquals(1, orders.quoteRequests.size)
+        vm.selectDeliveryMode(DeliveryMode.ENVIO)
+        runCurrent()
+        assertNull(vm.uiState.value.quote)
+        assertFalse(vm.uiState.value.canConfirmCheckout(currentNow))
+        advanceUntilIdle()
+        assertEquals(DeliveryMode.ENVIO, vm.uiState.value.quote?.delivery?.mode)
+        assertEquals(addressId, vm.uiState.value.quote?.delivery?.address?.addressId)
+        assertEquals(2, orders.quoteRequests.size)
+        vm.selectAddress(secondAddressId)
+        runCurrent()
+        advanceTimeBy(100)
+        vm.selectAddress(addressId)
+        runCurrent()
+        advanceTimeBy(100)
+        vm.selectAddress(secondAddressId)
+        assertNull(vm.uiState.value.quote)
+        advanceUntilIdle()
+        assertEquals(3, orders.quoteRequests.size)
+        assertEquals(secondAddressId, orders.quoteRequests.last().second)
+        assertTrue(vm.uiState.value.canConfirmCheckout(currentNow))
+        vm.onHidden()
+    }
+
+    @Test
+    fun automaticQuoteErrorsDoNotLoopAndShippingWaitsForAValidAddress() = runTest {
+        val orders = FakeOrdersRepository()
+        orders.seedItem(CartItem(itemId, variantId, designId, 1))
+        orders.failNextQuote = OrdersFailureReason.NETWORK
+        val profile = FakeProfileRepository(addressId, secondAddressId)
+        val vm =
+            CartViewModel(
+                orders,
+                FakePersonalizationRepository(userId, variantId, designId, revisionHex),
+                profile,
+                authenticatedAuth(),
+                nowMillis = { currentNow },
+            )
+        vm.onVisible()
+        advanceUntilIdle()
+        assertEquals(1, orders.quoteRequests.size)
+        assertEquals(OrdersFailureReason.NETWORK, vm.uiState.value.error)
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(1, orders.quoteRequests.size)
+        orders.failNextQuote = null
+        vm.requestQuote()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canConfirmCheckout(currentNow))
+        profile.addresses = emptyList()
+        vm.selectDeliveryMode(DeliveryMode.ENVIO)
+        advanceUntilIdle()
+        assertEquals(2, orders.quoteRequests.size)
+        assertNull(vm.uiState.value.quote)
+        assertFalse(vm.uiState.value.canConfirmCheckout(currentNow))
+        vm.selectDeliveryMode(DeliveryMode.RECOLECCION)
+        runCurrent()
+        vm.onHidden()
+        advanceUntilIdle()
+        assertEquals(2, orders.quoteRequests.size)
+        assertFalse(vm.uiState.value.quoting)
+    }
 
     @Test
     fun stockRejectionArrivingAfterReservationShowsAnAcknowledgedNoticeAndBlocksPayment() =
@@ -146,8 +268,11 @@ class PurchaseFlowViewModelTest {
         assertEquals(4, vm.uiState.value.cartBadgeCount)
         assertEquals(CartNotice.ITEM_UPDATED, vm.uiState.value.notice)
 
-        // Resolve design preview while authenticated
-        assertTrue(vm.resolveDesignPreview(designId, artifactId).isSuccess)
+        // Compose the cart garment locally and resolve the original artwork while authenticated.
+        assertNotNull(vm.uiState.value.itemVisuals[designId]?.garmentPreview)
+        assertTrue(
+            vm.resolveArtwork(DesignSelection("zone", "size", fileId = artifactId)).isSuccess,
+        )
 
         // Select shipping & change address
         vm.selectDeliveryMode(DeliveryMode.ENVIO)
@@ -248,7 +373,7 @@ class PurchaseFlowViewModelTest {
         vm.confirmCheckout()
         advanceUntilIdle()
         assertEquals(OrdersFailureReason.SHIPPING_ADDRESS_CHANGED, vm.uiState.value.error)
-        assertNull(vm.uiState.value.quote)
+        assertTrue(vm.uiState.value.quoteMatchesSelection(currentNow))
 
         // Session invalidation & user switch wipe private state
         auth.states.value = SessionState.Checking
@@ -262,7 +387,9 @@ class PurchaseFlowViewModelTest {
         auth.states.value = SessionState.Unauthenticated
         advanceUntilIdle()
         assertNull(vm.uiState.value.cart)
-        assertTrue(vm.resolveDesignPreview(designId, artifactId).isFailure)
+        assertTrue(
+            vm.resolveArtwork(DesignSelection("zone", "size", fileId = artifactId)).isFailure,
+        )
     }
 
     @Test
@@ -826,6 +953,8 @@ class PurchaseFlowViewModelTest {
         var failNextUpdate: OrdersFailureReason? = null
         var failNextRemove: OrdersFailureReason? = null
         var failNextQuote: OrdersFailureReason? = null
+        val quoteRequests = mutableListOf<Triple<DeliveryMode, String?, Int>>()
+        var beforeQuoteReturn: suspend () -> Unit = {}
         var failNextCheckout: OrdersFailureReason? = null
         var failNextCancel: OrdersFailureReason? = null
         var failNextList: OrdersFailureReason? = null
@@ -916,6 +1045,7 @@ class PurchaseFlowViewModelTest {
             deliveryMode: DeliveryMode,
             addressId: String?,
         ): Result<QuoteSnapshot> {
+            quoteRequests.add(Triple(deliveryMode, addressId, cartVersion))
             failNextQuote?.let {
                 return Result.failure(OrdersFailure(it))
             }
@@ -938,34 +1068,35 @@ class PurchaseFlowViewModelTest {
                 } else null
             return Result.success(
                 QuoteSnapshot(
-                    quoteId = quoteId,
-                    cartId = cartId,
-                    cartVersion = cartVersion,
-                    state = QuoteState.VIGENTE,
-                    createdAtMillis = currentNow,
-                    expiresAtMillis = currentNow + 300_000L,
-                    merchandiseCents = 27_600L,
-                    totalCents = 27_600L + shipping,
-                    currency = "MXN",
-                    lines =
-                        items.map {
-                            QuoteLine(
-                                cartItemId = it.itemId,
-                                productId = productId,
-                                variantId = it.variantId,
-                                sizeId = 1,
-                                colorId = 1,
-                                designId = it.designId,
-                                designVersion = 1,
-                                designRevision = revisionHex,
-                                quantity = it.quantity,
-                                baseUnitPriceCents = 10_000L,
-                                customizationUnitPriceCents = 3_800L,
-                                lineTotalCents = 27_600L,
-                            )
-                        },
-                    delivery = DeliveryTerms(deliveryMode, shipping, address),
-                ),
+                        quoteId = quoteId,
+                        cartId = cartId,
+                        cartVersion = cartVersion,
+                        state = QuoteState.VIGENTE,
+                        createdAtMillis = currentNow,
+                        expiresAtMillis = currentNow + 300_000L,
+                        merchandiseCents = 27_600L,
+                        totalCents = 27_600L + shipping,
+                        currency = "MXN",
+                        lines =
+                            items.map {
+                                QuoteLine(
+                                    cartItemId = it.itemId,
+                                    productId = productId,
+                                    variantId = it.variantId,
+                                    sizeId = 1,
+                                    colorId = 1,
+                                    designId = it.designId,
+                                    designVersion = 1,
+                                    designRevision = revisionHex,
+                                    quantity = it.quantity,
+                                    baseUnitPriceCents = 10_000L,
+                                    customizationUnitPriceCents = 3_800L,
+                                    lineTotalCents = 27_600L,
+                                )
+                            },
+                        delivery = DeliveryTerms(deliveryMode, shipping, address),
+                    )
+                    .also { beforeQuoteReturn() },
             )
         }
 
@@ -1102,7 +1233,18 @@ class PurchaseFlowViewModelTest {
             Result.success(DesignPage<TemplateHeader>(emptyList()))
 
         override suspend fun template(id: String) =
-            Result.failure<DesignTemplate>(UnsupportedOperationException())
+            Result.success(
+                DesignTemplate(
+                    id,
+                    variantId,
+                    1,
+                    1,
+                    true,
+                    Dimensions(500.0, 650.0),
+                    Dimensions(500.0, 650.0),
+                    emptyList(),
+                ),
+            )
 
         override suspend fun sourceGeometry(selection: DesignSelection) =
             Result.success(ImageGeometry(1000, 1000))
@@ -1116,6 +1258,9 @@ class PurchaseFlowViewModelTest {
         override suspend fun create(content: DesignContent) =
             Result.failure<DesignRevision>(UnsupportedOperationException())
 
+        override suspend fun createPurchase(content: DesignContent) =
+            Result.failure<DesignRevision>(UnsupportedOperationException())
+
         override suspend fun replace(id: String, etag: String, content: DesignContent) =
             Result.failure<DesignRevision>(UnsupportedOperationException())
 
@@ -1126,7 +1271,7 @@ class PurchaseFlowViewModelTest {
             Result.failure<OriginalImage>(UnsupportedOperationException())
 
         override suspend fun fileImage(id: String) =
-            Result.failure<SignedDesignImage>(UnsupportedOperationException())
+            Result.success(SignedDesignImage(id, "https://images.example.test/$id", Long.MAX_VALUE))
 
         override suspend fun printImage(print: PrintArtwork) =
             Result.failure<SignedDesignImage>(UnsupportedOperationException())

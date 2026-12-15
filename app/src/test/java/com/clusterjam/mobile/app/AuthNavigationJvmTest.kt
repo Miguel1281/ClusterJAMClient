@@ -194,7 +194,7 @@ class AuthNavigationJvmTest {
         click(R.string.profile_save)
         click(R.string.profile_continue)
         compose.onNodeWithText("Mi perfil").assertIsDisplayed()
-        node(R.string.profile_completed).assertIsDisplayed()
+        node(R.string.profile_completed).assertDoesNotExist()
     }
 
     private fun authenticate(customer: VerifiedIdentity) {

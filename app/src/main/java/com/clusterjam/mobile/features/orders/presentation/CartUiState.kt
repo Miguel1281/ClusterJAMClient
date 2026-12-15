@@ -1,6 +1,7 @@
 package com.clusterjam.mobile.features.orders.presentation
 
 import com.clusterjam.mobile.features.orders.domain.*
+import com.clusterjam.mobile.features.personalization.domain.GarmentPreview
 import com.clusterjam.mobile.features.profile.domain.model.CustomerAddress
 
 enum class CartNotice {
@@ -15,7 +16,7 @@ enum class CartNotice {
 data class CartItemVisual(
     val designId: String,
     val designVersion: Int? = null,
-    val frontPreviewId: String? = null,
+    val garmentPreview: GarmentPreview? = null,
     val designRevision: String? = null,
 )
 
@@ -51,15 +52,18 @@ data class CartUiState(
     val cartBadgeCount: Int
         get() = cart?.totalUnits ?: 0
 
-    val canRequestQuote: Boolean
+    val quoteInputReady: Boolean
         get() =
             !loading &&
                 !busy &&
-                !quoting &&
                 !checkingOut &&
                 hasItems &&
                 cart?.state == CartState.ACTIVE &&
-                (deliveryMode == DeliveryMode.RECOLECCION || selectedAddressId != null)
+                (deliveryMode == DeliveryMode.RECOLECCION ||
+                    (!loadingAddresses && !addressesError && selectedAddressSupported))
+
+    val canRequestQuote: Boolean
+        get() = quoteInputReady && !quoting
 
     fun quoteMatchesSelection(nowMillis: Long): Boolean {
         val currentCart = cart ?: return false
@@ -76,10 +80,5 @@ data class CartUiState(
     }
 
     fun canConfirmCheckout(nowMillis: Long): Boolean =
-        !loading &&
-            !busy &&
-            !quoting &&
-            !checkingOut &&
-            hasItems &&
-            quoteMatchesSelection(nowMillis)
+        canRequestQuote && quoteMatchesSelection(nowMillis)
 }

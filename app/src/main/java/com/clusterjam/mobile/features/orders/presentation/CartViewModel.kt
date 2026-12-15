@@ -7,6 +7,7 @@ import com.clusterjam.mobile.features.auth.domain.model.SessionState
 import com.clusterjam.mobile.features.auth.domain.repository.AuthRepository
 import com.clusterjam.mobile.features.orders.domain.*
 import com.clusterjam.mobile.features.personalization.domain.*
+import com.clusterjam.mobile.features.profile.domain.model.CustomerAddress
 import com.clusterjam.mobile.features.profile.domain.repository.ProfileRepository
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -14,8 +15,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -38,8 +43,33 @@ class CartViewModel(
     private var readJob: Job? = null
     private var writeJob: Job? = null
     private var addressesJob: Job? = null
+    private var thumbnailLoader = GarmentPreviewLoader(personalizationRepository)
+    private val cartVisible = MutableStateFlow(false)
+    private val quoteRefresh = MutableStateFlow(0L)
+
+    private data class QuoteRequest(
+        val owner: String,
+        val cartId: String,
+        val cartVersion: Int,
+        val etag: String,
+        val mode: DeliveryMode,
+        val address: CustomerAddress?,
+        val refresh: Long,
+        val epoch: Long,
+    )
 
     init {
+        viewModelScope.launch {
+            combine(_uiState, cartVisible, quoteRefresh) { state, shown, refresh ->
+                    if (shown) quoteRequest(state, refresh) else null
+                }
+                .distinctUntilChanged()
+                .collectLatest { request ->
+                    if (request != null && !_uiState.value.quoteMatchesSelection(nowMillis())) {
+                        calculateQuote(request)
+                    }
+                }
+        }
         viewModelScope.launch {
             auth.sessionState.collect { session ->
                 when (session) {
@@ -68,6 +98,7 @@ class CartViewModel(
 
     fun onVisible() {
         visible = true
+        cartVisible.value = true
         val verified = currentOwner() ?: return
         if (owner != null && owner != verified) resetState()
         owner = verified
@@ -81,6 +112,7 @@ class CartViewModel(
 
     fun onHidden() {
         visible = false
+        cartVisible.value = false
         readJob?.cancel()
         addressesJob?.cancel()
     }
@@ -233,7 +265,7 @@ class CartViewModel(
         val cart = _uiState.value.cart ?: return
         val item = cart.items.find { it.itemId == itemId } ?: return
         val verified = currentOwner() ?: return
-        if (_uiState.value.busy || _uiState.value.quoting || _uiState.value.checkingOut) return
+        if (_uiState.value.busy || _uiState.value.checkingOut) return
         val clamped = newQuantity.coerceIn(1, MAX_ITEM_QUANTITY)
         if (clamped == item.quantity) return
         val epoch = ++generation
@@ -281,7 +313,7 @@ class CartViewModel(
     fun removeItem(itemId: String) {
         val cart = _uiState.value.cart ?: return
         val verified = currentOwner() ?: return
-        if (_uiState.value.busy || _uiState.value.quoting || _uiState.value.checkingOut) return
+        if (_uiState.value.busy || _uiState.value.checkingOut) return
         val epoch = ++generation
         readJob?.cancel()
         _uiState.update { it.copy(busy = true, error = null, notice = null) }
@@ -309,6 +341,7 @@ class CartViewModel(
     }
 
     fun selectDeliveryMode(mode: DeliveryMode) {
+        if (_uiState.value.busy || _uiState.value.checkingOut) return
         if (_uiState.value.deliveryMode == mode) return
         clearCheckoutKey()
         _uiState.update {
@@ -325,6 +358,7 @@ class CartViewModel(
     }
 
     fun selectAddress(addressId: String) {
+        if (_uiState.value.busy || _uiState.value.checkingOut) return
         if (_uiState.value.selectedAddressId == addressId) return
         clearCheckoutKey()
         _uiState.update {
@@ -341,7 +375,14 @@ class CartViewModel(
         val verified = currentOwner() ?: return
         addressesJob?.cancel()
         val epoch = generation
-        _uiState.update { it.copy(loadingAddresses = true, addressesError = false) }
+        if (_uiState.value.deliveryMode == DeliveryMode.ENVIO) clearCheckoutKey()
+        _uiState.update {
+            it.copy(
+                loadingAddresses = true,
+                addressesError = false,
+                quote = if (it.deliveryMode == DeliveryMode.ENVIO) null else it.quote,
+            )
+        }
         addressesJob = viewModelScope.launch {
             val result = profileRepository.getMyAddresses()
             if (!isCurrent(epoch, verified)) return@launch
@@ -388,48 +429,69 @@ class CartViewModel(
     }
 
     fun requestQuote() {
-        val state = _uiState.value
-        val cart = state.cart ?: return
-        val verified = currentOwner() ?: return
-        if (!state.canRequestQuote) return
-        val mode = state.deliveryMode
-        val addressId = if (mode == DeliveryMode.ENVIO) state.selectedAddressId else null
-        val epoch = ++generation
-        readJob?.cancel()
-        _uiState.update { it.copy(quoting = true, error = null, notice = null) }
-        writeJob = viewModelScope.launch {
-            try {
-                val quote =
-                    ordersRepository
-                        .createQuote(
-                            cartId = cart.cartId,
-                            ifMatch = cart.etag,
-                            deliveryMode = mode,
-                            addressId = addressId,
-                        )
-                        .getOrThrow()
-                if (!isCurrent(epoch, verified)) return@launch
-                prepareCheckoutKeyForQuote(quote.quoteId)
-                _uiState.update {
-                    it.copy(
-                        quoting = false,
-                        quote = quote,
-                        error = null,
-                        notice = CartNotice.QUOTE_READY,
+        if (!_uiState.value.canRequestQuote || !visible) return
+        clearCheckoutKey()
+        _uiState.update { it.copy(quote = null, error = null) }
+        quoteRefresh.value++
+    }
+
+    private fun quoteRequest(state: CartUiState, refresh: Long): QuoteRequest? {
+        val verified = currentOwner() ?: return null
+        val cart = state.cart ?: return null
+        if (owner != verified || !state.quoteInputReady) return null
+        return QuoteRequest(
+            verified,
+            cart.cartId,
+            cart.version,
+            cart.etag,
+            state.deliveryMode,
+            if (state.deliveryMode == DeliveryMode.ENVIO) state.selectedAddress else null,
+            refresh,
+            generation,
+        )
+    }
+
+    private suspend fun calculateQuote(request: QuoteRequest) {
+        val epoch = generation
+        fun currentRequest() =
+            visible &&
+                isCurrent(epoch, request.owner) &&
+                quoteRequest(_uiState.value, quoteRefresh.value) == request
+        clearCheckoutKey()
+        _uiState.update { it.copy(quoting = true, quote = null) }
+        try {
+            // Coalesce rapid delivery/address changes before contacting the server.
+            delay(350L)
+            if (!currentRequest()) return
+            val quote =
+                ordersRepository
+                    .createQuote(
+                        cartId = request.cartId,
+                        ifMatch = request.etag,
+                        deliveryMode = request.mode,
+                        addressId = request.address?.id,
                     )
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                val reason = failureReason(error)
-                if (!isCurrent(epoch, verified)) return@launch
-                _uiState.update { it.copy(quoting = false, error = reason) }
-                if (reason == OrdersFailureReason.STALE_VERSION) {
-                    refreshAfterStaleCart(epoch, verified)
-                } else if (reason == OrdersFailureReason.SHIPPING_ADDRESS_CHANGED) {
-                    loadAddresses()
-                }
+                    .getOrThrow()
+            if (!currentRequest()) return
+            prepareCheckoutKeyForQuote(quote.quoteId)
+            _uiState.update {
+                it.copy(
+                    quoting = false,
+                    quote = quote,
+                )
             }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            val reason = failureReason(error)
+            if (!currentRequest()) return
+            _uiState.update { it.copy(quoting = false, error = reason) }
+            if (reason == OrdersFailureReason.STALE_VERSION) {
+                refreshAfterStaleCart(epoch, request.owner)
+            }
+        } finally {
+            // collectLatest awaits cancellation before starting the next calculation.
+            _uiState.update { it.copy(quoting = false) }
         }
     }
 
@@ -441,6 +503,7 @@ class CartViewModel(
             if (quote.expiresAtMillis <= nowMillis()) {
                 clearCheckoutKey()
                 _uiState.update { it.copy(quote = null, notice = CartNotice.QUOTE_EXPIRED) }
+                requestQuote()
             }
             return
         }
@@ -500,14 +563,14 @@ class CartViewModel(
         _uiState.update { it.copy(error = null, notice = null) }
     }
 
-    suspend fun resolveDesignPreview(
-        designId: String,
-        previewFileId: String,
-    ): Result<SignedDesignImage> {
-        if (owner == null || currentOwner() != owner) {
+    suspend fun resolveArtwork(selection: DesignSelection): Result<SignedDesignImage> {
+        val verified = owner
+        if (verified == null || currentOwner() != verified) {
             return Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
         }
-        return personalizationRepository.previewImage(designId, DesignSide.FRONT, previewFileId)
+        val result = thumbnailLoader.artwork(selection)
+        return if (owner == verified && currentOwner() == verified) result
+        else Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
     }
 
     private suspend fun resolveDesignRevision(designId: String): String? =
@@ -522,20 +585,30 @@ class CartViewModel(
                 .distinct()
                 .filter { id ->
                     val current = existing[id]
-                    current == null || current.designRevision == null
+                    current == null ||
+                        current.designRevision == null ||
+                        current.garmentPreview == null
                 }
         if (missingIds.isEmpty()) return
+        val loader = thumbnailLoader
         val fetched = coroutineScope {
             missingIds
                 .map { id ->
                     async {
                         val doc = personalizationRepository.design(id).getOrNull()
-                        if (doc != null) {
+                        if (
+                            doc != null &&
+                                doc.design.ownerId == verified &&
+                                isCurrent(epoch, verified)
+                        ) {
                             id to
                                 CartItemVisual(
                                     designId = id,
                                     designVersion = doc.design.version,
-                                    frontPreviewId = doc.design.frontPreviewId,
+                                    garmentPreview =
+                                        loader
+                                            .load(verified, doc.design, readDetails = false)
+                                            .getOrNull(),
                                     designRevision = normalizeDesignRevision(doc.etag),
                                 )
                         } else {
@@ -611,6 +684,7 @@ class CartViewModel(
 
     private fun resetState() {
         generation++
+        thumbnailLoader = GarmentPreviewLoader(personalizationRepository)
         readJob?.cancel()
         writeJob?.cancel()
         addressesJob?.cancel()

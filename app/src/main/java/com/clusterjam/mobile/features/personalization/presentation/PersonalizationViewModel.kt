@@ -58,7 +58,9 @@ class PersonalizationViewModel(
     private var writeJob: Job? = null
     private var pendingPhoto: PendingPhoto? = null
     private var writesDraft = false
+    private var purchaseDraft: Pair<DesignContent, DesignRevision>? = null
     private val geometries = mutableMapOf<String, ImageGeometry>()
+    private var thumbnailLoader = GarmentPreviewLoader(repository)
 
     init {
         viewModelScope.launch {
@@ -167,6 +169,7 @@ class PersonalizationViewModel(
         active = false
         owner = null
         geometries.clear()
+        thumbnailLoader = GarmentPreviewLoader(repository)
         savedState
             .keys()
             .filter { it.startsWith("personalization.") }
@@ -788,31 +791,62 @@ class PersonalizationViewModel(
         }
     }
 
+    private fun validatedContent(context: Editor): DesignContent {
+        for (selection in context.selections) {
+            val transform = selection.transform ?: continue
+            val geometry =
+                geometries[selection.fileId ?: selection.printVersionId]
+                    ?: throw PersonalizationFailure(PersonalizationFailureReason.UNAVAILABLE)
+            if (!ImageTransformGeometry.matchesAspectRatio(transform, geometry))
+                throw PersonalizationFailure(
+                    PersonalizationFailureReason.IMAGE_ASPECT_RATIO_MISMATCH,
+                )
+        }
+        return DesignContent(
+            requireNotNull(context.variantId),
+            requireNotNull(context.templateId),
+            context.selections,
+        )
+    }
+
+    suspend fun preparePurchase(): Result<SavedDesign> {
+        val context = editor
+        if (context == null || !_uiState.value.readyForCart || currentOwner() != owner)
+            return Result.failure(PersonalizationFailure(PersonalizationFailureReason.INCOMPATIBLE))
+        val epoch = ++generation
+        readJob?.cancel()
+        _uiState.update { it.copy(busy = true, error = null, notice = null) }
+        return try {
+            val content = validatedContent(context)
+            val response =
+                purchaseDraft?.takeIf { it.first == content }?.second
+                    ?: repository.createPurchase(content).getOrThrow()
+            requireOwned(listOf(response.design))
+            if (!current(epoch, context)) throw CancellationException("The editor changed")
+            if (response.design.id == context.designId)
+                throw PersonalizationFailure(PersonalizationFailureReason.INVALID_RESPONSE)
+            purchaseDraft = content to response
+            Result.success(response.design)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (current(epoch, context)) _uiState.update { it.copy(error = failure(error)) }
+            Result.failure(error)
+        } finally {
+            if (current(epoch, context)) _uiState.update { it.copy(busy = false) }
+        }
+    }
+
     fun save() {
         val context = editor ?: return
         if (!_uiState.value.canSave) return
-        for (selection in context.selections) {
-            val transform = selection.transform ?: continue
-            val geometry = geometries[selection.fileId ?: selection.printVersionId]
-            if (
-                geometry == null || !ImageTransformGeometry.matchesAspectRatio(transform, geometry)
-            ) {
-                _uiState.update {
-                    it.copy(
-                        error =
-                            if (geometry == null) PersonalizationFailureReason.UNAVAILABLE
-                            else PersonalizationFailureReason.IMAGE_ASPECT_RATIO_MISMATCH,
-                    )
-                }
+        val content =
+            try {
+                validatedContent(context)
+            } catch (error: PersonalizationFailure) {
+                _uiState.update { it.copy(error = error.reason) }
                 return
             }
-        }
-        val content =
-            DesignContent(
-                requireNotNull(context.variantId),
-                requireNotNull(context.templateId),
-                context.selections,
-            )
         val epoch = ++generation
         readJob?.cancel()
         writesDraft = true
@@ -893,87 +927,30 @@ class PersonalizationViewModel(
 
     fun copyDesign() {
         val context = editor ?: return
-        val id = context.designId ?: return
-        if (_uiState.value.busy || context.dirty || _uiState.value.conflict || context.uncertain)
+        if (
+            context.designId == null ||
+                _uiState.value.busy ||
+                context.dirty ||
+                _uiState.value.conflict ||
+                context.uncertain
+        )
             return
-        val epoch = ++generation
-        writesDraft = true
-        _uiState.update { it.copy(busy = true, error = null) }
-        writeJob = viewModelScope.launch {
-            try {
-                val copy = repository.copy(id).getOrThrow().design
-                requireOwned(listOf(copy))
-                if (!current(epoch, context)) return@launch
-                acceptDocument(context, copy)
-                writesDraft = false
-                persist()
-                var template = _uiState.value.template
-                if (template?.id != copy.templateId) {
-                    context.productId = null
-                    context.sizeId = 0
-                    template = repository.template(copy.templateId).getOrNull()
-                    if (!current(epoch, context)) return@launch
-                    template?.let {
-                        context.productId = it.productId
-                        context.sizeId = it.sizeId
-                    }
-                    context.zoneId = template?.zones?.firstOrNull()?.id
-                    template
-                        ?.zones
-                        ?.find { it.id == context.zoneId }
-                        ?.let { context.side = it.side }
-                }
-                val options =
-                    template?.let {
-                        repository.templateOptions(it.productId, it.sizeId).getOrNull()
-                    } ?: _uiState.value.templateOptions
-                if (!current(epoch, context)) return@launch
-                persist()
-                _uiState.update {
-                    it.copy(
-                        busy = false,
-                        step = EditorStep.EDIT,
-                        saved = copy,
-                        templateOptions = options,
-                        templates = options.map(DesignTemplate::header),
-                        template = template,
-                        selectedZoneId = context.zoneId,
-                        side = context.side,
-                        error =
-                            if (template == null) PersonalizationFailureReason.NOT_FOUND else null,
-                        selections = copy.applications,
-                        dirty = false,
-                        conflict = false,
-                        uncertain = false,
-                        analysis = null,
-                        notice = PersonalizationNotice.COPIED,
-                    )
-                }
-                analyze()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                if (current(epoch, context)) {
-                    val reason = failure(error)
-                    context.uncertain =
-                        reason in
-                            setOf(
-                                PersonalizationFailureReason.NETWORK,
-                                PersonalizationFailureReason.UNAVAILABLE,
-                                PersonalizationFailureReason.INVALID_RESPONSE,
-                            )
-                    persist()
-                    _uiState.update {
-                        it.copy(
-                            busy = false,
-                            error = reason,
-                            uncertain = context.uncertain,
-                            notice =
-                                if (context.uncertain) PersonalizationNotice.UNCERTAIN else null,
-                        )
-                    }
-                }
-            }
+        resetOperations()
+        context.designId = null
+        context.baseVersion = 0
+        context.baseSelections = emptyList()
+        context.dirty = true
+        context.step = EditorStep.EDIT
+        persist()
+        _uiState.update {
+            it.copy(
+                saved = null,
+                dirty = true,
+                step = EditorStep.EDIT,
+                analysis = null,
+                error = null,
+                notice = PersonalizationNotice.COPIED,
+            )
         }
     }
 
@@ -1082,17 +1059,21 @@ class PersonalizationViewModel(
     }
 
     suspend fun resolveArtwork(selection: DesignSelection): Result<SignedDesignImage> {
-        if (owner == null || currentOwner() != owner)
+        val verified = owner
+        if (verified == null || currentOwner() != verified)
             return Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
-        selection.fileId?.let {
-            return repository.fileImage(it)
-        }
-        val print =
-            _uiState.value.prints.find { it.versionId == selection.printVersionId }
-                ?: return Result.failure(
-                    PersonalizationFailure(PersonalizationFailureReason.NOT_FOUND),
-                )
-        return repository.printImage(print)
+        val result = thumbnailLoader.artwork(selection, _uiState.value.prints)
+        return if (owner == verified && currentOwner() == verified) result
+        else Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
+    }
+
+    suspend fun loadLibraryThumbnail(design: SavedDesign): Result<GarmentPreview> {
+        val verified = owner
+        if (verified == null || currentOwner() != verified)
+            return Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
+        val result = thumbnailLoader.load(verified, design)
+        return if (owner == verified && currentOwner() == verified) result
+        else Result.failure(PersonalizationFailure(PersonalizationFailureReason.SESSION))
     }
 
     suspend fun resolvePrint(print: PrintArtwork) =
@@ -1129,6 +1110,7 @@ class PersonalizationViewModel(
         (error as? PersonalizationFailure)?.reason ?: PersonalizationFailureReason.UNAVAILABLE
 
     private fun resetOperations() {
+        purchaseDraft = null
         writesDraft = false
         generation++
         readJob?.cancel()

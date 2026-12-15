@@ -58,8 +58,21 @@ elegida. **Perfil → Mis diseños** permite retomar borradores, consultar dise�
 y crear copias. El editor utiliza las zonas y tamaños de la plantilla; el contrato no
 admite posiciones libres. Incluye estampas, subida de PNG/JPG y un esquema local del diseño.
 El tamaño, movimiento, giro y centrado se ajustan con botones; tocar una zona la selecciona.
-La personalización no consulta ni descarga vistas previas del servidor y permite continuar
-a la compra después de guardar el diseño, sin consultar periódicamente su generación.
+La personalización no consulta ni descarga vistas previas del servidor. **Guardar diseño**
+es opcional y conserva el diseño en **Mis diseños**. **Agregar al carrito** y **Pagar**
+registran automáticamente una copia independiente en `/api/v1/designs/purchase-drafts`,
+que no aparece en la biblioteca y es la que se congela para comprar. Los diseños guardados
+siguen editables y comprar cambios sin guardar no sobrescribe la biblioteca.
+**Duplicar diseño** prepara una copia local; solo se conserva al guardar o comprar.
+Requiere desplegar Personalización con la migración `0005_design_library` antes de la APK.
+Las miniaturas del carrito y de **Mis diseños** dibujan localmente la misma prenda y
+colocación del editor, con las caras personalizadas y sin generar vistas previas remotas.
+
+El carrito actualiza los precios del servidor automáticamente al entrar o cambiar prendas,
+unidades, modalidad de entrega o dirección. Agrupa cambios rápidos y descarta respuestas
+de selecciones anteriores. El pago permanece deshabilitado mientras se actualiza el total
+o falta una dirección válida. Los importes vencidos se renuevan automáticamente; los
+errores muestran una opción de reintento sin repetir solicitudes continuamente.
 
 `features/personalization` separa API/repositorio, dominio y presentación. Reutiliza la sesión
 del cliente y el gateway configurado con `apiBaseUrl`; no requiere claves internas. El guardado

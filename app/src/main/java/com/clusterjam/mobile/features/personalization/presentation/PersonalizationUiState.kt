@@ -101,12 +101,13 @@ data class PersonalizationUiState(
         }
 
     val readyForCart: Boolean
+        get() = !busy && purchaseContentReady
+
+    val purchaseContentReady: Boolean
         get() =
-            saved != null &&
-                !busy &&
-                !loading &&
-                !dirty &&
+            !loading &&
                 !conflict &&
                 !uncertain &&
-                (frozen || (template?.active == true && selections.isNotEmpty()))
+                selections.isNotEmpty() &&
+                (frozen || template?.active == true)
 }

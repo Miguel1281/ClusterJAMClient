@@ -190,8 +190,11 @@ class OrdersRoutesJvmTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText(str(R.string.cart_quote_action)).performClick()
+        compose.onNodeWithText(str(R.string.cart_quote_action)).assertDoesNotExist()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(400, java.util.concurrent.TimeUnit.MILLISECONDS)
         compose.waitForIdle()
+        assertNotNull("Automatic quote state: ${vm.uiState.value}", vm.uiState.value.quote)
         compose.onNodeWithText(str(R.string.cart_checkout_action, "$276.00 MXN")).performClick()
         compose.waitForIdle()
         assertEquals(orderId, acceptedOrderId)
@@ -255,7 +258,7 @@ class OrdersRoutesJvmTest {
 
     @Test
     fun personalizationScreenReadyDesignSupportsQuantityAndAddToCartAction() {
-        var addedRequest: Triple<String, String, Int>? = null
+        var addedQuantity: Int? = null
         var openedCart = false
         compose.setContent {
             ClusterJAMClientTheme {
@@ -272,7 +275,7 @@ class OrdersRoutesJvmTest {
                             ),
                         actions =
                             DesignActions(
-                                addToCart = { v, d, q -> addedRequest = Triple(v, d, q) },
+                                addToCart = { addedQuantity = it },
                                 openCart = { openedCart = true },
                             ),
                         cartFeedbackRes = R.string.design_cart_duplicate,
@@ -283,7 +286,7 @@ class OrdersRoutesJvmTest {
         }
         compose.onNodeWithText("+").performClick()
         compose.onNodeWithTag("addDesignToCart").performClick()
-        assertEquals(Triple(Designs.variant, Designs.designId, 2), addedRequest)
+        assertEquals(2, addedQuantity)
         compose.onNodeWithText(str(R.string.design_go_to_cart)).performClick()
         assertTrue(openedCart)
     }
@@ -670,6 +673,9 @@ class OrdersRoutesJvmTest {
             Result.success(DesignPage<SavedDesign>(emptyList()))
 
         override suspend fun create(content: DesignContent) =
+            Result.failure<DesignRevision>(UnsupportedOperationException())
+
+        override suspend fun createPurchase(content: DesignContent) =
             Result.failure<DesignRevision>(UnsupportedOperationException())
 
         override suspend fun replace(id: String, etag: String, content: DesignContent) =

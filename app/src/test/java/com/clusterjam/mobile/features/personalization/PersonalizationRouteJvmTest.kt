@@ -215,7 +215,7 @@ class PersonalizationRouteJvmTest {
     }
 
     @Test
-    fun payNowSubmitsTheSavedDesignOnceAndOpensCheckoutAfterSuccess() {
+    fun payNowSubmitsAnIndependentPurchaseSnapshotOnceAndOpensCheckoutAfterSuccess() {
         val repo = DesignRepositoryFake()
         val vm = model(repo)
         vm.openLibrary()
@@ -230,7 +230,7 @@ class PersonalizationRouteJvmTest {
             },
             onPayNow = { variant, design, quantity ->
                 assertEquals(Designs.variant, variant)
-                assertEquals(Designs.designId, design)
+                assertEquals(Designs.fileId, design)
                 assertEquals(1, quantity)
                 submitted++
                 pending.await()
@@ -249,6 +249,44 @@ class PersonalizationRouteJvmTest {
         compose.waitForIdle()
         assertEquals(1, opened)
         assertFalse(vm.resumable(Designs.owner))
+    }
+
+    @Test
+    fun payingWithoutSavingRegistersAPurchaseAndDoesNotSubmitWhenRegistrationFails() {
+        val repo = DesignRepositoryFake()
+        val success = repo.purchaseWrite
+        repo.purchaseWrite = {
+            Result.failure(PersonalizationFailure(PersonalizationFailureReason.NETWORK))
+        }
+        val vm = model(repo)
+        vm.beginNew(Designs.product, Designs.variant, 1)
+        var submitted = 0
+        var opened = 0
+        show(
+            vm,
+            onAddToCart = { _, _, _ -> Result.success(Unit) },
+            onPayNow = { variant, design, _ ->
+                assertEquals(Designs.variant, variant)
+                assertEquals(Designs.fileId, design)
+                submitted++
+                Result.success(Unit)
+            },
+            onOpenCheckout = { opened++ },
+        )
+        compose.waitForIdle()
+        compose.runOnIdle { vm.choosePrint(Designs.print) }
+        compose.onNodeWithTag("payForDesign").performClick()
+        compose.waitForIdle()
+        assertEquals(0, submitted)
+        assertEquals(0, opened)
+        assertEquals(0, repo.writes)
+        compose.runOnIdle { repo.purchaseWrite = success }
+        compose.onNodeWithTag("payForDesign").performClick()
+        compose.waitForIdle()
+        assertEquals(1, submitted)
+        assertEquals(1, opened)
+        assertEquals(0, repo.writes)
+        assertEquals(2, repo.purchaseWrites)
     }
 
     @Test

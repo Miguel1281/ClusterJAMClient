@@ -78,6 +78,23 @@ class PersonalizationApiContractTest {
     }
 
     @Test
+    fun purchaseRegistrationUsesASeparateEndpointAndTheCurrentSelections() = runBlocking {
+        MockWebServer().use { server ->
+            val repository = repo(server)
+            server.enqueue(response(Designs.json().replace(Designs.designId, Designs.fileId)))
+            val purchase = repository.createPurchase(Designs.design.content()).getOrThrow()
+            assertEquals(Designs.fileId, purchase.design.id)
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/v1/designs/purchase-drafts", request.path)
+            assertEquals("Bearer customer-only", request.getHeader("Authorization"))
+            val wire = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+            assertEquals(setOf("variantId", "templateId", "applications"), wire.keySet())
+            assertEquals(Designs.design.variantId, wire["variantId"].asString)
+        }
+    }
+
+    @Test
     fun sourceGeometryReadsOriginalDimensionsForEitherKindOfSelection() = runBlocking {
         MockWebServer().use { server ->
             val repository = repo(server)
@@ -218,6 +235,9 @@ class PersonalizationApiContractTest {
         assertTrue(allowed("designs", "POST"))
         assertTrue(allowed("designs/source-geometry", "POST"))
         assertFalse(allowed("designs/source-geometry"))
+        assertTrue(allowed("designs/purchase-drafts", "POST"))
+        assertFalse(allowed("designs/purchase-drafts", "GET"))
+        assertFalse(allowed("designs/purchase-drafts", "PUT"))
         assertTrue(allowed("designs/${Designs.designId}", "GET"))
         assertTrue(allowed("designs/${Designs.designId}", "PUT"))
         assertTrue(allowed("designs/${Designs.designId}/copies", "POST"))

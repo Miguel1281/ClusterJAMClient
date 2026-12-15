@@ -107,6 +107,7 @@ internal fun isProtectedPersonalizationRequest(request: Request, baseUrl: String
             else -> false
         }
     if (path == listOf("designs", "source-geometry")) return method == "POST"
+    if (path == listOf("designs", "purchase-drafts")) return method == "POST"
     if (!UUID_SEGMENT.matches(path[1])) return false
     return when (resource) {
         "template-versions" -> path.size == 2 && method == "GET"

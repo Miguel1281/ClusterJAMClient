@@ -250,6 +250,8 @@ interface PersonalizationRepository {
 
     suspend fun create(content: DesignContent): Result<DesignRevision>
 
+    suspend fun createPurchase(content: DesignContent): Result<DesignRevision>
+
     suspend fun replace(id: String, etag: String, content: DesignContent): Result<DesignRevision>
 
     suspend fun copy(id: String): Result<DesignRevision>
