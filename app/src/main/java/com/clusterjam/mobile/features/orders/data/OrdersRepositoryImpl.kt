@@ -151,6 +151,7 @@ class OrdersRepositoryImpl(
                     createdAtMillis = createdAt,
                     version = row.integer("version", 0).toInt(),
                     productionPending = row.flag("productionPending"),
+                    cancellationReason = row.optionalText("cancellationReason"),
                 )
             }
         OrderHistoryPage(
@@ -398,6 +399,7 @@ class OrdersRepositoryImpl(
             shipment = shipment,
             paymentId = json.optionalUuid("paymentId"),
             etag = requireNotNull(etag),
+            cancellationReason = json.optionalText("cancellationReason"),
         )
     }
 
@@ -438,6 +440,7 @@ class OrdersRepositoryImpl(
     private fun mapHttpFailure(status: Int, problemCode: String?): OrdersFailure {
         val reason =
             when (problemCode) {
+                "OUT_OF_STOCK" -> OrdersFailureReason.OUT_OF_STOCK
                 "PROFILE_INCOMPLETE" -> OrdersFailureReason.PROFILE_INCOMPLETE
                 "QUOTE_UNAVAILABLE" -> OrdersFailureReason.QUOTE_UNAVAILABLE
                 "QUOTE_CHANGED" -> OrdersFailureReason.QUOTE_CHANGED

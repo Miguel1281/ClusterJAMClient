@@ -33,6 +33,7 @@ internal fun ordersErrorRes(reason: OrdersFailureReason): Int =
         OrdersFailureReason.NOT_FOUND -> R.string.orders_error_not_found
         OrdersFailureReason.STALE_VERSION -> R.string.orders_error_stale
         OrdersFailureReason.CONFLICT -> R.string.orders_error_conflict
+        OrdersFailureReason.OUT_OF_STOCK -> R.string.order_stock_unavailable_body
         OrdersFailureReason.PROFILE_INCOMPLETE -> R.string.orders_error_profile_incomplete
         OrdersFailureReason.QUOTE_UNAVAILABLE -> R.string.orders_error_quote_unavailable
         OrdersFailureReason.QUOTE_CHANGED -> R.string.orders_error_quote_changed

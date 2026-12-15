@@ -182,12 +182,19 @@ data class OrderSnapshot(
     val shipment: ShipmentProgress?,
     val paymentId: String?,
     val etag: String,
+    val cancellationReason: String? = null,
 ) {
+    val stockUnavailable: Boolean
+        get() =
+            cancellationReason == "OUT_OF_STOCK" &&
+                (status == OrderStatus.CANCELADO || isCompensating)
+
     val canPay: Boolean
         get() =
             status == OrderStatus.PENDIENTE_PAGO &&
                 sagaStep == OrderSagaStep.ESPERANDO_PAGO &&
                 !cancellationPending &&
+                cancellationReason == null &&
                 paymentId != null
 
     val isReserving: Boolean
@@ -269,7 +276,11 @@ data class OrderSummary(
     val createdAtMillis: Long,
     val version: Int,
     val productionPending: Boolean,
-)
+    val cancellationReason: String? = null,
+) {
+    val stockUnavailable: Boolean
+        get() = status == OrderStatus.CANCELADO && cancellationReason == "OUT_OF_STOCK"
+}
 
 data class OrderHistoryPage(
     val orders: List<OrderSummary>,
@@ -287,6 +298,7 @@ enum class OrdersFailureReason {
     NOT_FOUND,
     STALE_VERSION,
     CONFLICT,
+    OUT_OF_STOCK,
     PROFILE_INCOMPLETE,
     QUOTE_UNAVAILABLE,
     QUOTE_CHANGED,

@@ -160,4 +160,8 @@
     <string name="orders_error_shipping_invalid">Selecciona una dirección válida para envío a domicilio.</string>
     <string name="orders_error_validation">Revisa los datos seleccionados e intenta nuevamente.</string>
     <string name="orders_error_unavailable">El servicio de pedidos no está disponible temporalmente. Intenta en unos momentos.</string>
+    <string name="order_stock_unavailable_title">Pedido cancelado por falta de stock</string>
+    <string name="order_stock_unavailable_body">No podemos continuar al pago porque ya no hay stock disponible para una o más prendas de tu pedido. Puedes elegir otra prenda, talla o color.</string>
+    <string name="order_stock_unavailable_acknowledge">Entendido</string>
+    <string name="order_detail_canceled_body">Este pedido está cancelado y no se puede continuar al pago.</string>
 </resources>

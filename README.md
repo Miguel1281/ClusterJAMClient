@@ -67,6 +67,14 @@ respeta `If-Match`, conserva cambios al verificar la sesión y bloquea reenvíos
 incierto. Los enlaces de imágenes HTTPS son temporales y no reciben credenciales.
 **Pagar** añade o actualiza el diseño en el carrito y abre el flujo de cotización y checkout
 de Orders.
+Si Catálogo rechaza la reserva por falta de stock, el detalle muestra un aviso
+que debe reconocerse y conserva la explicación sobre el pedido. Se detiene la
+navegación automática al pago. «Mis pedidos» oculta únicamente los pedidos
+cancelados por falta de stock y conserva las demás cancelaciones y su filtro;
+al paginar, salta las páginas que solo contienen cancelaciones por falta de stock.
+El motivo se obtiene de `cancellationReason`; otras cancelaciones muestran un
+mensaje general y no se atribuyen a inventario. Requiere la versión de Orders
+que expone ese campo en el detalle y los resúmenes.
 Las verificaciones específicas están en
 `PersonalizationApiContractTest`, `PersonalizationViewModelTest` y `PersonalizationPresentationTest`.
 

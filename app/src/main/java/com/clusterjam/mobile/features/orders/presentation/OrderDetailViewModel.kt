@@ -114,6 +114,7 @@ class OrderDetailViewModel(
         activeOrderId = null
         savedState.remove<Any>(KEY_OWNER)
         savedState.remove<Any>(KEY_ORDER_ID)
+        savedState.remove<Any>(KEY_STOCK_NOTICE_ACK)
         _uiState.value = OrderDetailUiState(loading = false)
     }
 
@@ -150,6 +151,12 @@ class OrderDetailViewModel(
                 },
             )
         }
+    }
+
+    fun dismissStockUnavailableNotice() {
+        val order = _uiState.value.order ?: return
+        if (order.stockUnavailable) savedState[KEY_STOCK_NOTICE_ACK] = order.orderId
+        _uiState.update { it.copy(stockUnavailableNotice = false) }
     }
 
     fun requestCancellation() {
@@ -258,6 +265,9 @@ class OrderDetailViewModel(
                 refreshing = false,
                 canceling = false,
                 order = snapshot,
+                stockUnavailableNotice =
+                    snapshot.stockUnavailable &&
+                        savedState.get<String>(KEY_STOCK_NOTICE_ACK) != snapshot.orderId,
                 error = null,
                 notice = notice ?: it.notice,
             )
@@ -331,5 +341,6 @@ class OrderDetailViewModel(
     companion object {
         private const val KEY_OWNER = "orders.detail.owner"
         private const val KEY_ORDER_ID = "orders.detail.orderId"
+        private const val KEY_STOCK_NOTICE_ACK = "orders.detail.stockNoticeAcknowledged"
     }
 }

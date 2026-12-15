@@ -98,6 +98,45 @@ class OrdersRoutesJvmTest {
         }
 
     @Test
+    fun stockRejectionClearsTheAutomaticPaymentRequestWithoutOpeningPayment() {
+        val ready = runBlocking { StubOrdersRepository().getOrder(orderId).getOrThrow() }
+        var order by
+            mutableStateOf(ready.copy(sagaStep = OrderSagaStep.RESERVANDO, paymentId = null))
+        var requested by mutableStateOf(true)
+        var stopped = 0
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            CheckoutPaymentEffect(
+                orderId,
+                order,
+                requested,
+                onPaymentUnavailable = {
+                    stopped++
+                    requested = false
+                },
+            ) {
+                opened.add(it)
+            }
+        }
+        compose.runOnIdle {
+            order =
+                ready.copy(
+                    status = OrderStatus.CANCELADO,
+                    sagaStep = OrderSagaStep.COMPENSADA,
+                    cancellationReason = "OUT_OF_STOCK",
+                    paymentId = null,
+                )
+        }
+        compose.waitForIdle()
+        assertFalse(requested)
+        assertEquals(1, stopped)
+        assertTrue(opened.isEmpty())
+        compose.runOnIdle { order = ready }
+        compose.waitForIdle()
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test
     fun payNowWaitsForItsOrderAndOpensPaymentOnce() {
         val ready = runBlocking { StubOrdersRepository().getOrder(orderId).getOrThrow() }
         var order by mutableStateOf<OrderSnapshot?>(null)
