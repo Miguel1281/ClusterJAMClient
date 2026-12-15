@@ -95,9 +95,9 @@ class PaymentFeedbackJvmTest {
             ready = false
             state = state.copy(unavailable = false)
         }
-        node(R.string.payment_error_unavailable).assertExists()
+        node(R.string.payment_configuration_missing).assertExists()
         compose.runOnIdle { state = state.copy(confirming = true) }
-        node(R.string.payment_error_unavailable).assertDoesNotExist()
+        node(R.string.payment_configuration_missing).assertDoesNotExist()
         compose.pullToRefresh()
         compose.runOnIdle {
             assertEquals(1, refreshes)
