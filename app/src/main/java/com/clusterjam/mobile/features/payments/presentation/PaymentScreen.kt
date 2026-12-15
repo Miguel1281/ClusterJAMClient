@@ -59,7 +59,8 @@ fun PaymentScreen(
         state.message
             ?: when {
                 state.unavailable && pending -> R.string.payment_error_not_payable
-                !stripeReady && pending && !state.confirming -> R.string.payment_error_unavailable
+                !stripeReady && pending && !state.confirming ->
+                    R.string.payment_configuration_missing
                 else -> null
             }
     TransientFeedback(

@@ -47,6 +47,28 @@ class PurchaseFlowViewModelTest {
     private var currentNow = 1_700_000_000_000L
 
     @Test
+    fun newlyCreatedDesignWaitsForReadinessWithoutAnotherTapOrDuplicateLine() = runTest {
+        val orders = FakeOrdersRepository()
+        val vm =
+            CartViewModel(
+                orders,
+                FakePersonalizationRepository(userId, variantId, designId, revisionHex),
+                FakeProfileRepository(addressId, secondAddressId),
+                authenticatedAuth(),
+                nowMillis = { currentNow },
+            )
+        vm.onVisible()
+        advanceUntilIdle()
+        orders.failNextAddOnce = OrdersFailureReason.DESIGN_NOT_READY
+        val result = vm.addDesignToCart(variantId, designId, 1, reuseExisting = true)
+        assertTrue(result.isSuccess)
+        assertEquals(1, result.getOrThrow().items.size)
+        assertEquals(1, result.getOrThrow().items.single().quantity)
+        assertNull(vm.uiState.value.error)
+        vm.onHidden()
+    }
+
+    @Test
     fun cartAutomaticallyQuotesVisibleChangesAndStopsWhenEmpty() = runTest {
         val orders = FakeOrdersRepository()
         orders.seedItem(CartItem(itemId, variantId, designId, 1))

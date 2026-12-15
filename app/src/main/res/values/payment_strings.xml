@@ -37,6 +37,7 @@
     <string name="payment_error_not_found">No encontramos este pago en tu cuenta.</string>
     <string name="payment_error_not_payable">El pago ya no está disponible. Consulta su estado antes de continuar.</string>
     <string name="payment_error_unavailable">El servicio de pagos no está disponible por el momento. Inténtalo más tarde.</string>
+    <string name="payment_configuration_missing">Esta versión de la app no tiene configurado el pago con tarjeta. Actualiza la aplicación o contacta con soporte.</string>
     <string name="payment_amount_changed">El importe cambió. Revisa el nuevo total antes de continuar.</string>
     <string name="payment_sheet_canceled">Cerraste el formulario. No se canceló tu pedido.</string>
     <string name="payment_sheet_failed">No pudimos completar el pago. Revisa el estado antes de volver a intentarlo.</string>

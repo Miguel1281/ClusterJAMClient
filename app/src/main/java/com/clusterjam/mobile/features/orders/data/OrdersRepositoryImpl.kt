@@ -445,6 +445,7 @@ class OrdersRepositoryImpl(
                 "QUOTE_UNAVAILABLE" -> OrdersFailureReason.QUOTE_UNAVAILABLE
                 "QUOTE_CHANGED" -> OrdersFailureReason.QUOTE_CHANGED
                 "DESIGN_NOT_READY" -> OrdersFailureReason.DESIGN_NOT_READY
+                "DESIGN_CHANGED" -> OrdersFailureReason.STALE_VERSION
                 "SHIPPING_UNAVAILABLE" -> OrdersFailureReason.SHIPPING_UNAVAILABLE
                 "SHIPPING_UNSUPPORTED_ADDRESS" -> OrdersFailureReason.SHIPPING_UNSUPPORTED_ADDRESS
                 "SHIPPING_ADDRESS_CHANGED" -> OrdersFailureReason.SHIPPING_ADDRESS_CHANGED

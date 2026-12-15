@@ -181,6 +181,7 @@ class CartViewModel(
             val cart =
                 _uiState.value.cart?.takeIf { !reuseExisting && it.state == CartState.ACTIVE }
                     ?: ordersRepository.openCart().getOrThrow()
+            val initialDesign = personalizationRepository.design(designId).getOrNull()?.design
             val revision =
                 resolveDesignRevision(designId)
                     ?: normalizeDesignRevision(designRevisionHint)
@@ -215,22 +216,36 @@ class CartViewModel(
                     )
                 }
             }
-            val attempt = putDesign(cart, revision)
-            val updated =
-                attempt.fold(
-                    onSuccess = { it },
-                    onFailure = { error ->
-                        if (
-                            (error as? OrdersFailure)?.reason == OrdersFailureReason.STALE_VERSION
-                        ) {
-                            val freshCart = ordersRepository.openCart().getOrThrow()
-                            val freshRevision = resolveDesignRevision(designId) ?: revision
-                            putDesign(freshCart, freshRevision).getOrThrow()
-                        } else {
-                            throw error
-                        }
-                    },
-                )
+            var attempt = putDesign(cart, revision)
+            var readinessRetries = 0
+            var staleRetries = 0
+            while (attempt.isFailure) {
+                val error = attempt.exceptionOrNull()!!
+                when ((error as? OrdersFailure)?.reason) {
+                    OrdersFailureReason.DESIGN_NOT_READY -> {
+                        if (readinessRetries++ >= 10) throw error
+                        delay(2_000L)
+                    }
+                    OrdersFailureReason.STALE_VERSION -> {
+                        if (staleRetries++ >= 2) throw error
+                    }
+                    else -> throw error
+                }
+                if (!isCurrent(epoch, verified)) throw CancellationException("Cart owner changed")
+                val fresh = personalizationRepository.design(designId).getOrThrow()
+                if (
+                    initialDesign == null ||
+                        fresh.design.ownerId != verified ||
+                        fresh.design.variantId != initialDesign.variantId ||
+                        fresh.design.templateId != initialDesign.templateId ||
+                        !equivalentSelections(fresh.design.applications, initialDesign.applications)
+                ) {
+                    throw OrdersFailure(OrdersFailureReason.DESIGN_NOT_READY)
+                }
+                val freshCart = ordersRepository.openCart().getOrThrow()
+                attempt = putDesign(freshCart, normalizeDesignRevision(fresh.etag) ?: throw error)
+            }
+            val updated = attempt.getOrThrow()
             if (isCurrent(epoch, verified)) {
                 clearCheckoutKey()
                 _uiState.update {
