@@ -65,7 +65,11 @@ class AppContainer(context: Context) {
     }
 
     val catalogRepository: CatalogRepository by lazy {
-        CatalogRepositoryImpl(catalogApiService, sessionAccess)
+        CatalogRepositoryImpl(
+            catalogApiService,
+            sessionAccess,
+            clearImageCache = { imageLoader.memoryCache?.clear() },
+        )
     }
 
     val paymentRepository: PaymentRepository by lazy {

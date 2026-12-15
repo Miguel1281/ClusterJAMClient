@@ -1,5 +1,6 @@
 import com.android.build.api.variant.BuildConfigField
 import java.net.URI
+import java.time.Duration
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
@@ -174,6 +175,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            it.timeout.set(Duration.ofMinutes(10))
+            it.testLogging {
+                events("started", "passed", "failed", "skipped")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
             it.dependsOn(prepareRobolectricSdk)
             it.extensions.findByType(JacocoTaskExtension::class.java)?.apply {
                 isIncludeNoLocationClasses = true

@@ -21,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -120,6 +121,28 @@ class CatalogListViewModelTest {
         assertTrue(viewModel.uiState.value.items.isEmpty())
         assertTrue(repo.clearCacheCalls >= 1)
         assertTrue(imageCacheCleared >= 1)
+    }
+
+    @Test
+    fun refreshInvalidatesCachedImagesAndReloadsTheFirstPage() = runTest {
+        val repo = FakeCatalogRepository()
+        val viewModel = CatalogListViewModel(repo, authenticatedAuth(), searchDebounceMillis = 0L)
+        viewModel.onVisible()
+        runCurrent()
+        val previousClears = repo.clearCacheCalls
+        repo.productsAction = { _, _, cursor ->
+            assertNull(cursor)
+            assertEquals(previousClears + 1, repo.clearCacheCalls)
+            Result.success(CatalogPage(listOf(card("updated")), nextCursor = null))
+        }
+
+        viewModel.refresh()
+        runCurrent()
+
+        assertEquals(previousClears + 1, repo.clearCacheCalls)
+        assertEquals(listOf("updated"), viewModel.uiState.value.items.map { it.id })
+        assertNull(viewModel.uiState.value.nextCursor)
+        assertFalse(viewModel.uiState.value.isRefreshing)
     }
 
     private fun authenticatedAuth() =

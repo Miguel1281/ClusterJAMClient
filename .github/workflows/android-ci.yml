@@ -56,11 +56,23 @@ jobs:
             - name: Install Android SDK packages
               run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
 
-            - name: Check format, JVM tests, Lint and debug/release builds
+            - name: Check format
               run: |
                   mkdir -p build/reports/ci
-                  bash ./gradlew --no-daemon --console=plain --continue \
-                    spotlessCheck :app:createDebugUnitTestCoverageReport :app:lintDebug :app:lintRelease \
+                  bash ./gradlew --no-daemon --console=plain spotlessCheck \
+                    2>&1 | tee build/reports/ci/format.log
+
+            - name: Run JVM tests and coverage
+              timeout-minutes: 15
+              run: |
+                  mkdir -p build/reports/ci
+                  bash ./gradlew --no-daemon --console=plain :app:createDebugUnitTestCoverageReport \
+                    2>&1 | tee build/reports/ci/tests.log
+
+            - name: Run Lint and build debug/release APKs
+              run: |
+                  mkdir -p build/reports/ci
+                  bash ./gradlew --no-daemon --console=plain --continue :app:lintDebug :app:lintRelease \
                     :app:assembleDebug :app:assembleRelease \
                     2>&1 | tee build/reports/ci/verification.log
 

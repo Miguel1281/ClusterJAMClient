@@ -29,7 +29,12 @@ enum class PhotoSide(val contractValue: String) {
 
 data class PhotoSlot(val productId: String, val colorId: Int, val side: PhotoSide)
 
-data class PhotoReference(val productId: String, val colorId: Int, val side: PhotoSide) {
+data class PhotoReference(
+    val productId: String,
+    val colorId: Int,
+    val side: PhotoSide,
+    val cacheVersion: Long = 0,
+) {
     fun toSlot(): PhotoSlot = PhotoSlot(productId, colorId, side)
 }
 

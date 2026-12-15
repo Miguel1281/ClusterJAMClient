@@ -129,6 +129,7 @@ class CatalogListViewModel(
 
     fun refresh() {
         val owner = currentAuthenticatedOwnerId() ?: return
+        catalogRepository.clearSessionCaches()
         if (_uiState.value.references.types.isEmpty() || _uiState.value.referencesError != null) {
             loadReferences(owner, forceRefresh = true)
         }
