@@ -71,7 +71,11 @@ class PasswordRecoveryViewModelTest {
         assertEquals(R.string.auth_password_mismatch, vm.uiState.value.error?.resourceId)
         assertEquals("012345", vm.uiState.value.code)
         assertEquals(
-            setOf(PasswordRecoveryViewModel.EMAIL_KEY, PasswordRecoveryViewModel.STEP_KEY),
+            setOf(
+                PasswordRecoveryViewModel.EMAIL_KEY,
+                PasswordRecoveryViewModel.STEP_KEY,
+                PasswordRecoveryViewModel.RESEND_AT_KEY,
+            ),
             saved.keys(),
         )
         val restored =
@@ -132,6 +136,7 @@ class PasswordRecoveryViewModelTest {
                     R.string.auth_error_unavailable,
             )
         for ((index, entry) in errors.withIndex()) {
+            now += 60_000
             val (failure, message) = entry
             repository.recoveryAction = { _, _, _ ->
                 updates++
@@ -152,9 +157,9 @@ class PasswordRecoveryViewModelTest {
             assertEquals(index + 1, updates)
             assertEquals(index + 1, requests)
         }
-        vm.requestCode() // Retry-After still applies to an explicit resend.
+        vm.requestCode() // The resend delay still applies to an explicit resend.
         assertEquals(errors.size, requests)
-        now += 2000
+        now += 60_000
         vm.requestCode()
         runCurrent()
         assertEquals(errors.size + 1, requests)
@@ -216,6 +221,7 @@ class PasswordRecoveryViewModelTest {
     @Test
     fun passwordChangeKeepsVerifiedEmailAndRejectsSubmissionAfterAccountSwitch() = runTest {
         val repository = FakeAuthRepository()
+        var now = 1000L
         val identity = VerifiedIdentity("owner", "owner@example.com", AppRole.CLIENT)
         repository.states.value = SessionState.Authenticated(identity)
         val requests = mutableListOf<String>()
@@ -228,7 +234,7 @@ class PasswordRecoveryViewModelTest {
             updates.add(email)
             Result.success(PasswordRecoveryResult())
         }
-        val vm = own("password-change", PasswordRecoveryViewModel(repository))
+        val vm = own("password-change", PasswordRecoveryViewModel(repository, nowMillis = { now }))
         vm.begin("prefilled@example.com")
         vm.beginPasswordChange()
         vm.changeEmail("other@example.com")
@@ -245,6 +251,7 @@ class PasswordRecoveryViewModelTest {
         assertTrue(updates.isEmpty())
 
         repository.states.value = SessionState.Authenticated(identity)
+        now += 60_000
         vm.requestCode()
         runCurrent()
         fill(vm)
@@ -264,6 +271,7 @@ class PasswordRecoveryViewModelTest {
 
     private fun checkRejectedCodeKeepsForm(isPasswordChange: Boolean) = runTest {
         val repository = FakeAuthRepository()
+        var now = 1000L
         val identity = VerifiedIdentity("owner", "owner@example.com", AppRole.CLIENT)
         val session =
             if (isPasswordChange) SessionState.Authenticated(identity)
@@ -274,7 +282,11 @@ class PasswordRecoveryViewModelTest {
             attemptedCodes.add(code)
             Result.failure(AuthFailure("INVALID_RECOVERY_CODE", status = 401))
         }
-        val vm = own("invalid-code-$isPasswordChange", PasswordRecoveryViewModel(repository))
+        val vm =
+            own(
+                "invalid-code-$isPasswordChange",
+                PasswordRecoveryViewModel(repository, nowMillis = { now }),
+            )
         if (isPasswordChange) vm.beginPasswordChange() else vm.begin(identity.email)
         vm.requestCode()
         fill(vm)
@@ -292,6 +304,7 @@ class PasswordRecoveryViewModelTest {
 
         val resendResponse = CompletableDeferred<Result<Unit>>()
         repository.recoveryRequestAction = { resendResponse.await() }
+        now += 60_000
         vm.requestCode()
         assertEquals(PasswordRecoveryStep.ENTER_CODE, vm.uiState.value.step)
         assertTrue(vm.uiState.value.isBusy)
@@ -302,6 +315,99 @@ class PasswordRecoveryViewModelTest {
         assertEquals("NewPassword123!", vm.uiState.value.password)
         assertNull(vm.uiState.value.error)
         assertEquals(session, repository.sessionState.value)
+    }
+
+    @Test
+    fun resendWaitsExactlyOneMinuteAndRestartsOnlyAfterSuccess() = runTest {
+        val repository = FakeAuthRepository()
+        var now = 1000L
+        var requests = 0
+        var fail = false
+        repository.recoveryRequestAction = {
+            requests++
+            if (fail) Result.failure(AuthFailure("NETWORK_ERROR")) else Result.success(Unit)
+        }
+        val saved = SavedStateHandle()
+        val vm = own("cooldown", PasswordRecoveryViewModel(repository, saved) { now })
+        vm.begin("client@example.com")
+        vm.requestCode()
+        assertEquals(61_000L, vm.uiState.value.resendAtMillis)
+        fill(vm)
+        vm.requestCode()
+        now += 59_999
+        vm.requestCode()
+        assertEquals(1, requests)
+        assertEquals("012345", vm.uiState.value.code)
+        now++
+        vm.requestCode()
+        assertEquals(2, requests)
+        assertEquals(121_000L, vm.uiState.value.resendAtMillis)
+        assertEquals("", vm.uiState.value.code)
+        assertEquals("NewPassword123!", vm.uiState.value.password)
+        vm.requestCode()
+        assertEquals(2, requests)
+        now += 60_000
+        fail = true
+        vm.requestCode()
+        assertEquals(3, requests)
+        assertEquals(121_000L, vm.uiState.value.resendAtMillis)
+        fail = false
+        vm.requestCode()
+        assertEquals(4, requests)
+        assertEquals(181_000L, vm.uiState.value.resendAtMillis)
+        assertEquals(181_000L, saved.get<Long>(PasswordRecoveryViewModel.RESEND_AT_KEY))
+    }
+
+    @Test
+    fun resendDeadlineSurvivesRecreationAndLeavingTheForm() = runTest {
+        val repository = FakeAuthRepository()
+        var now = 1000L
+        var requests = 0
+        repository.recoveryRequestAction = {
+            requests++
+            Result.success(Unit)
+        }
+        val saved = SavedStateHandle()
+        val original = own("before", PasswordRecoveryViewModel(repository, saved) { now })
+        original.begin("client@example.com")
+        original.requestCode()
+        now += 30_000
+        val restored = own("after", PasswordRecoveryViewModel(repository, saved) { now })
+        assertEquals(61_000L, restored.uiState.value.resendAtMillis)
+        assertEquals(PasswordRecoveryStep.ENTER_CODE, restored.uiState.value.step)
+        restored.clearSensitiveFields()
+        restored.requestCode()
+        restored.leave()
+        restored.begin()
+        restored.requestCode()
+        assertEquals(1, requests)
+        now += 30_000
+        restored.requestCode()
+        assertEquals(2, requests)
+    }
+
+    @Test
+    fun serverRetryAfterCanExtendTheResendDelay() = runTest {
+        val repository = FakeAuthRepository()
+        var now = 1000L
+        var requests = 0
+        repository.recoveryRequestAction = {
+            requests++
+            if (requests == 1)
+                Result.failure(AuthFailure("RATE_LIMITED", retryAfterMillis = 120_000))
+            else Result.success(Unit)
+        }
+        val vm = own("retry-after", PasswordRecoveryViewModel(repository, nowMillis = { now }))
+        vm.begin("client@example.com")
+        vm.requestCode()
+        assertEquals(0L, vm.uiState.value.resendAtMillis)
+        now += 60_000
+        vm.requestCode()
+        assertEquals(1, requests)
+        now += 60_000
+        vm.requestCode()
+        assertEquals(2, requests)
+        assertEquals(181_000L, vm.uiState.value.resendAtMillis)
     }
 
     private fun fill(vm: PasswordRecoveryViewModel) {

@@ -30,6 +30,81 @@ class AuthNavigationJvmTest {
     private val repository = FakeAuthRepository()
     private val email = "client@example.com"
     private val password = "NewPassword123!"
+    private lateinit var appViewModel: AppViewModel
+
+    @Test
+    fun backgroundVerificationRestoresTheSameScreenDraftAndBackStack() {
+        val profiles = ProfileResponses(OnboardingStatus.COMPLETED)
+        val customer = VerifiedIdentity("client", email, AppRole.CLIENT)
+        authenticate(customer)
+        launch(profiles)
+        click(R.string.nav_profile)
+        click(R.string.profile_edit_title)
+        fill(R.string.profile_phone, "5599998888")
+        val verified = CompletableDeferred<Unit>()
+        compose.runOnIdle {
+            appViewModel.onForeground()
+            repository.restore = {
+                verified.await()
+                repository.states.value = SessionState.Authenticated(customer)
+                Result.success(customer)
+            }
+            appViewModel.onBackground()
+        }
+        node(R.string.auth_checking_session).assertIsDisplayed()
+        node(R.string.profile_edit_title).assertDoesNotExist()
+        compose.runOnIdle { appViewModel.onForeground() }
+        node(R.string.auth_checking_session).assertIsDisplayed()
+        compose.runOnIdle { verified.complete(Unit) }
+        node(R.string.profile_edit_title).assertIsDisplayed()
+        compose.onNode(hasText("5599998888") and hasSetTextAction()).assertExists()
+        compose.onNodeWithContentDescription(label(R.string.nav_back)).performClick()
+        click(R.string.profile_discard)
+        compose.mainClock.advanceTimeBy(350)
+        compose.onNodeWithText("Mi perfil").assertIsDisplayed()
+    }
+
+    @Test
+    fun recoverableVerificationErrorKeepsNavigationUntilRetrySucceeds() {
+        val profiles = ProfileResponses(OnboardingStatus.COMPLETED)
+        val customer = VerifiedIdentity("client", email, AppRole.CLIENT)
+        authenticate(customer)
+        launch(profiles)
+        click(R.string.nav_profile)
+        compose.runOnIdle {
+            repository.states.value = SessionState.Checking
+        }
+        node(R.string.auth_checking_session).assertIsDisplayed()
+        compose.runOnIdle {
+            repository.states.value = SessionState.RecoverableError(AuthFailure("NETWORK_ERROR"))
+        }
+        node(R.string.auth_retry).assertIsDisplayed()
+        click(R.string.auth_retry)
+        compose.onNodeWithText("Mi perfil").assertIsDisplayed()
+    }
+
+    @Test
+    fun signedOutAndDeniedSessionsDiscardPreviouslySavedPrivateNavigation() {
+        val profiles = ProfileResponses(OnboardingStatus.COMPLETED)
+        val customer = VerifiedIdentity("client", email, AppRole.CLIENT)
+        authenticate(customer)
+        launch(profiles)
+        click(R.string.nav_profile)
+        compose.runOnIdle { repository.states.value = SessionState.Checking }
+        node(R.string.auth_checking_session).assertIsDisplayed()
+        compose.runOnIdle {
+            repository.states.value =
+                SessionState.AccessDenied(AuthFailure("CLIENT_APP_ACCESS_DENIED"))
+        }
+        node(R.string.auth_access_denied).assertIsDisplayed()
+        compose.runOnIdle { repository.states.value = SessionState.Authenticated(customer) }
+        compose.onNodeWithText("Mi perfil").assertDoesNotExist()
+        click(R.string.nav_profile)
+        compose.runOnIdle { repository.states.value = SessionState.Unauthenticated }
+        node(R.string.auth_login_title).assertIsDisplayed()
+        compose.runOnIdle { repository.states.value = SessionState.Authenticated(customer) }
+        compose.onNodeWithText("Mi perfil").assertDoesNotExist()
+    }
 
     @Test
     fun registrationReturnsFromConfirmationAndShowsTheResultOnLogin() {
@@ -206,6 +281,9 @@ class AuthNavigationJvmTest {
 
     private fun launch(profiles: ProfileRepository? = null) {
         val factory = ViewModelFactories(repository, profileRepository = profiles)
+        compose.runOnUiThread {
+            appViewModel = ViewModelProvider(compose.activity, factory)[AppViewModel::class.java]
+        }
         if (profiles != null) {
             compose.runOnUiThread {
                 val provider = ViewModelProvider(compose.activity, factory)
@@ -216,7 +294,7 @@ class AuthNavigationJvmTest {
         }
         compose.setContent {
             ClusterJamApp(
-                appViewModel = viewModel(factory = factory),
+                appViewModel = appViewModel,
                 recoveryViewModel = viewModel(factory = factory),
                 loginViewModel = viewModel(factory = factory),
                 registrationViewModel = viewModel(factory = factory),

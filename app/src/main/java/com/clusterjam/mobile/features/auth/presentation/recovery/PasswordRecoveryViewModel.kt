@@ -29,6 +29,7 @@ class PasswordRecoveryViewModel(
         MutableStateFlow(
             PasswordRecoveryUiState(
                 email = savedState.get<String>(EMAIL_KEY).orEmpty(),
+                resendAtMillis = savedState.get<Long>(RESEND_AT_KEY) ?: 0,
                 isPasswordChange = ownerId != null,
                 step =
                     if (restoredCodeStage) PasswordRecoveryStep.ENTER_CODE
@@ -45,7 +46,7 @@ class PasswordRecoveryViewModel(
         if (ownerId != null) {
             ownerId = null
             savedState.remove<String>(OWNER_KEY)
-            _uiState.value = PasswordRecoveryUiState()
+            _uiState.value = PasswordRecoveryUiState(resendAtMillis = _uiState.value.resendAtMillis)
         }
         changeEmail(_uiState.value.email.ifBlank { initialEmail })
     }
@@ -64,7 +65,12 @@ class PasswordRecoveryViewModel(
         savedState[OWNER_KEY] = identity.userId
         savedState[EMAIL_KEY] = identity.email
         savedState[STEP_KEY] = PasswordRecoveryStep.REQUEST_CODE.name
-        _uiState.value = PasswordRecoveryUiState(email = identity.email, isPasswordChange = true)
+        _uiState.value =
+            PasswordRecoveryUiState(
+                email = identity.email,
+                isPasswordChange = true,
+                resendAtMillis = form.resendAtMillis,
+            )
     }
 
     fun changeEmail(value: String) {
@@ -123,7 +129,13 @@ class PasswordRecoveryViewModel(
 
     fun requestCode() {
         val form = _uiState.value
-        if (form.isBusy || form.step == PasswordRecoveryStep.COMPLETED || isWaiting()) return
+        if (
+            form.isBusy ||
+                form.step == PasswordRecoveryStep.COMPLETED ||
+                isWaiting() ||
+                nowMillis() < form.resendAtMillis
+        )
+            return
         if (!validateEmail()) return
         val resendingFromPasswordForm = form.step == PasswordRecoveryStep.ENTER_CODE
         if (resendingFromPasswordForm) {
@@ -139,9 +151,14 @@ class PasswordRecoveryViewModel(
                 .requestPasswordRecovery(form.email, expectedIdentity(form))
                 .fold(
                     onSuccess = {
+                        val resendAt = nowMillis() + RESEND_DELAY_MILLIS
+                        savedState[RESEND_AT_KEY] = resendAt
                         if (!resendingFromPasswordForm) setStep(PasswordRecoveryStep.ENTER_CODE)
                         _uiState.update {
-                            it.copy(notice = AuthMessage(R.string.auth_recovery_requested))
+                            it.copy(
+                                notice = AuthMessage(R.string.auth_recovery_requested),
+                                resendAtMillis = resendAt,
+                            )
                         }
                     },
                     onFailure = { showFailure(it) },
@@ -261,6 +278,8 @@ class PasswordRecoveryViewModel(
     companion object {
         const val EMAIL_KEY = "recovery.email"
         const val STEP_KEY = "recovery.step"
+        const val RESEND_AT_KEY = "recovery.resendAt"
+        private const val RESEND_DELAY_MILLIS = 60_000L
         private const val OWNER_KEY = "recovery.owner"
     }
 }

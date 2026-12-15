@@ -1,6 +1,7 @@
 package com.clusterjam.mobile.features.catalog.presentation.list
 
 import com.clusterjam.mobile.features.auth.domain.model.AppRole
+import com.clusterjam.mobile.features.auth.domain.model.AuthFailure
 import com.clusterjam.mobile.features.auth.domain.model.SessionState
 import com.clusterjam.mobile.features.auth.domain.model.VerifiedIdentity
 import com.clusterjam.mobile.features.catalog.domain.model.CatalogFailure
@@ -17,6 +18,7 @@ import com.clusterjam.mobile.features.catalog.domain.model.ProductDetail
 import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepository
 import com.clusterjam.mobile.testutils.FakeAuthRepository
 import com.clusterjam.mobile.testutils.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -143,6 +145,49 @@ class CatalogListViewModelTest {
         assertEquals(listOf("updated"), viewModel.uiState.value.items.map { it.id })
         assertNull(viewModel.uiState.value.nextCursor)
         assertFalse(viewModel.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun sessionVerificationPreservesSearchFiltersResultsAndPagination() = runTest {
+        val auth = authenticatedAuth()
+        val repo = FakeCatalogRepository()
+        val viewModel = CatalogListViewModel(repo, auth, searchDebounceMillis = 0L)
+        viewModel.onVisible()
+        viewModel.onSearchQueryChange("Playera")
+        viewModel.selectType(1)
+        val before = viewModel.uiState.value
+        val requests = repo.recordedCursors.size
+        val clears = repo.clearCacheCalls
+        viewModel.onHidden()
+        auth.states.value = SessionState.Checking
+        assertEquals(before, viewModel.uiState.value)
+        auth.states.value = SessionState.RecoverableError(AuthFailure("NETWORK_ERROR"))
+        assertEquals(before, viewModel.uiState.value)
+        auth.states.value = SessionState.Authenticated(customer)
+        viewModel.onVisible()
+        assertEquals(before, viewModel.uiState.value)
+        assertEquals(requests, repo.recordedCursors.size)
+        assertEquals(clears, repo.clearCacheCalls)
+        auth.states.value = SessionState.Authenticated(customer.copy(userId = "other"))
+        assertEquals("", viewModel.uiState.value.searchQuery)
+        assertEquals(CatalogFilter(), viewModel.uiState.value.appliedFilter)
+    }
+
+    @Test
+    fun interruptedInitialLoadCanResumeAfterVerification() = runTest {
+        val auth = authenticatedAuth()
+        val repo = FakeCatalogRepository()
+        val pending = CompletableDeferred<CatalogPage<ProductCard>>()
+        repo.productsAction = { _, _, _ -> Result.success(pending.await()) }
+        val viewModel = CatalogListViewModel(repo, auth)
+        viewModel.onVisible()
+        assertEquals(CatalogListStatus.LOADING, viewModel.uiState.value.status)
+        auth.states.value = SessionState.Checking
+        assertEquals(CatalogListStatus.IDLE, viewModel.uiState.value.status)
+        repo.productsAction = { _, _, _ -> Result.success(CatalogPage(listOf(card("resumed")))) }
+        auth.states.value = SessionState.Authenticated(customer)
+        assertEquals(CatalogListStatus.CONTENT, viewModel.uiState.value.status)
+        assertEquals(listOf("resumed"), viewModel.uiState.value.items.map { it.id })
     }
 
     private fun authenticatedAuth() =

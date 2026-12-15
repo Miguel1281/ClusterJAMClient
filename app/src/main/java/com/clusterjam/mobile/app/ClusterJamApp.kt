@@ -6,6 +6,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +51,22 @@ fun ClusterJamApp(
 ) {
     val state by appViewModel.uiState.collectAsStateWithLifecycle()
     val recoveryState by recoveryViewModel.uiState.collectAsStateWithLifecycle()
+    val navigationState = rememberSaveableStateHolder()
+    var navigationOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.session) {
+        val owner =
+            when (val session = state.session) {
+                SessionState.Checking,
+                is SessionState.RecoverableError -> return@LaunchedEffect
+                is SessionState.Authenticated -> session.identity.userId
+                SessionState.Unauthenticated -> "signed-out"
+                is SessionState.AccessDenied -> null
+            }
+        if (navigationOwner != owner) {
+            navigationOwner?.let(navigationState::removeState)
+            navigationOwner = owner
+        }
+    }
     val lifecycleOwner = remember { ProcessLifecycleOwner.get() }
     DisposableEffect(lifecycleOwner, appViewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -169,26 +187,29 @@ fun ClusterJamApp(
                             SessionState.Unauthenticated,
                             is SessionState.Authenticated -> {
                                 val identity = (session as? SessionState.Authenticated)?.identity
-                                // A denied/unverified identity removes this entire graph and its
-                                // back
-                                // stack.
-                                key(identity?.userId) {
-                                    AppNavHost(
-                                        identity = identity,
-                                        recoveryViewModel = recoveryViewModel,
-                                        loginViewModel = loginViewModel,
-                                        registrationViewModel = registrationViewModel,
-                                        isSessionBusy = state.isBusy,
-                                        onLogout = {
-                                            loginViewModel.clearError()
-                                            appViewModel.logout()
-                                        },
-                                        onRefreshIdentity = appViewModel::refreshIdentity,
-                                        paymentViewModel = paymentViewModel,
-                                        paymentSheet = paymentSheet,
-                                        personalizationViewModel = personalizationViewModel,
-                                        onPickDesignPhoto = onPickDesignPhoto,
-                                    )
+                                // Keep the back stack while verifying the same session on resume.
+                                // Logout, denial and account changes discard the saved graph.
+                                navigationState.SaveableStateProvider(
+                                    identity?.userId ?: "signed-out",
+                                ) {
+                                    key(identity?.userId) {
+                                        AppNavHost(
+                                            identity = identity,
+                                            recoveryViewModel = recoveryViewModel,
+                                            loginViewModel = loginViewModel,
+                                            registrationViewModel = registrationViewModel,
+                                            isSessionBusy = state.isBusy,
+                                            onLogout = {
+                                                loginViewModel.clearError()
+                                                appViewModel.logout()
+                                            },
+                                            onRefreshIdentity = appViewModel::refreshIdentity,
+                                            paymentViewModel = paymentViewModel,
+                                            paymentSheet = paymentSheet,
+                                            personalizationViewModel = personalizationViewModel,
+                                            onPickDesignPhoto = onPickDesignPhoto,
+                                        )
+                                    }
                                 }
                             }
                         }

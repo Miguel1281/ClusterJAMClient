@@ -285,13 +285,16 @@ fun RetryCountdown(remainingSeconds: Long) {
 
 /** Display clock only. Never requests, resends or validates a server code. */
 @Composable
-fun rememberRetrySeconds(retryAtMillis: Long): Long {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+fun rememberRetrySeconds(
+    retryAtMillis: Long,
+    nowMillis: () -> Long = { System.currentTimeMillis() },
+): Long {
+    var now by remember { mutableLongStateOf(nowMillis()) }
     LaunchedEffect(retryAtMillis) {
-        now = System.currentTimeMillis()
+        now = nowMillis()
         while (now < retryAtMillis) {
             delay(1000)
-            now = System.currentTimeMillis()
+            now = nowMillis()
         }
     }
     val millis = (retryAtMillis - now).coerceAtLeast(0)

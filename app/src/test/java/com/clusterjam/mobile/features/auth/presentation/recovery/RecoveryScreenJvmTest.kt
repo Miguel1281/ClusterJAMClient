@@ -88,11 +88,49 @@ class RecoveryScreenJvmTest {
         node(R.string.auth_recovery_code).assertDoesNotExist()
     }
 
+    @Test
+    fun resendCountsDownWithoutBlockingPasswordUpdateAndEnablesAfterOneMinute() {
+        var now = 1000L
+        val state by
+            mutableStateOf(
+                PasswordRecoveryUiState(
+                    email = email,
+                    step = PasswordRecoveryStep.ENTER_CODE,
+                    code = "012345",
+                    password = "GoodPass123!",
+                    confirmation = "GoodPass123!",
+                    resendAtMillis = now + 60_000,
+                ),
+            )
+        var sends = 0
+        var updates = 0
+        compose.mainClock.autoAdvance = false
+        show({ state }, onRequestCode = { sends++ }, onUpdate = { updates++ }, nowMillis = { now })
+        compose.mainClock.advanceTimeByFrame()
+        val countdown = compose.onNodeWithText("Solicitar otro código en", substring = true)
+        countdown.assertIsNotEnabled().performClick()
+        node(R.string.auth_recovery_update).assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(0, sends)
+            assertEquals(1, updates)
+            now += 59_000
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        countdown.assertIsNotEnabled()
+        compose.runOnIdle { now += 1000 }
+        compose.mainClock.advanceTimeBy(1000)
+        node(R.string.auth_recovery_resend).assertIsEnabled().performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, sends)
+        }
+    }
+
     private fun show(
         state: () -> PasswordRecoveryUiState,
         onRequestCode: () -> Unit = {},
         onUpdate: () -> Unit = {},
         onChangeEmail: () -> Unit = {},
+        nowMillis: () -> Long = { System.currentTimeMillis() },
     ) {
         compose.setContent {
             ClusterJAMClientTheme {
@@ -106,6 +144,7 @@ class RecoveryScreenJvmTest {
                     onUpdate,
                     onChangeEmail,
                     {},
+                    nowMillis,
                 )
             }
         }

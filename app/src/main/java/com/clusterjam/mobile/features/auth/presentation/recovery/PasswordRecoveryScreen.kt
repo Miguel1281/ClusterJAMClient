@@ -24,12 +24,17 @@ fun PasswordRecoveryScreen(
     onRecoverPassword: () -> Unit,
     onChangeEmail: () -> Unit,
     onBack: () -> Unit,
+    nowMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     val enteringCode = state.step == PasswordRecoveryStep.ENTER_CODE
-    val remaining = rememberRetrySeconds(state.retryAtMillis)
-    val canSend = !state.isBusy && remaining == 0L && AuthValidator.emailError(state.email) == null
+    val remaining = rememberRetrySeconds(state.retryAtMillis, nowMillis)
+    val resendRemaining =
+        rememberRetrySeconds(maxOf(state.retryAtMillis, state.resendAtMillis), nowMillis)
+    val canSubmit =
+        !state.isBusy && remaining == 0L && AuthValidator.emailError(state.email) == null
+    val canSend = canSubmit && resendRemaining == 0L
     val canRecover =
-        canSend &&
+        canSubmit &&
             AuthValidator.codeError(state.code) == null &&
             AuthValidator.passwordError(state.password) == null &&
             state.password == state.confirmation
@@ -92,7 +97,7 @@ fun PasswordRecoveryScreen(
             AuthFeedback(
                 error = globalError,
                 notice = state.notice.takeUnless { state.step == PasswordRecoveryStep.COMPLETED },
-                remainingSeconds = remaining,
+                remainingSeconds = if (enteringCode) remaining else resendRemaining,
             )
         },
     ) {
@@ -132,7 +137,11 @@ fun PasswordRecoveryScreen(
                 onDone = { if (canRecover) onRecoverPassword() },
             )
             TextButton(onClick = onRequestCode, enabled = canSend) {
-                Text(stringResource(R.string.auth_recovery_resend))
+                Text(
+                    if (resendRemaining > 0)
+                        stringResource(R.string.auth_recovery_resend_countdown, resendRemaining)
+                    else stringResource(R.string.auth_recovery_resend),
+                )
             }
             if (!state.isPasswordChange) {
                 TextButton(onClick = onChangeEmail, enabled = !state.isBusy) {

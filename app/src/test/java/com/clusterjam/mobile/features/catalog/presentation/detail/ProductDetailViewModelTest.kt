@@ -1,6 +1,7 @@
 package com.clusterjam.mobile.features.catalog.presentation.detail
 
 import com.clusterjam.mobile.features.auth.domain.model.AppRole
+import com.clusterjam.mobile.features.auth.domain.model.AuthFailure
 import com.clusterjam.mobile.features.auth.domain.model.SessionState
 import com.clusterjam.mobile.features.auth.domain.model.VerifiedIdentity
 import com.clusterjam.mobile.features.catalog.domain.model.CatalogFailure
@@ -20,6 +21,7 @@ import com.clusterjam.mobile.features.catalog.domain.model.ProductVariant
 import com.clusterjam.mobile.features.catalog.domain.repository.CatalogRepository
 import com.clusterjam.mobile.testutils.FakeAuthRepository
 import com.clusterjam.mobile.testutils.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -134,6 +136,47 @@ class ProductDetailViewModelTest {
         runCurrent()
 
         assertEquals(ProductDetailStatus.NOT_FOUND, viewModel.uiState.value.status)
+    }
+
+    @Test
+    fun sessionVerificationPreservesSelectedVariantAndGallery() = runTest {
+        val auth = authenticatedAuth()
+        val repo = FakeCatalogRepository()
+        val viewModel = ProductDetailViewModel(repo, auth)
+        viewModel.load(productId)
+        viewModel.selectColor(2)
+        val before = viewModel.uiState.value
+        auth.states.value = SessionState.Checking
+        assertEquals(before, viewModel.uiState.value)
+        auth.states.value = SessionState.RecoverableError(AuthFailure("NETWORK_ERROR"))
+        assertEquals(before, viewModel.uiState.value)
+        auth.states.value = SessionState.Authenticated(customer)
+        repo.detailAction = { _, _, _ -> error("The loaded product must be reused") }
+        viewModel.load(productId)
+        assertEquals(before, viewModel.uiState.value)
+        auth.states.value = SessionState.Authenticated(customer.copy(userId = "other"))
+        assertEquals(ProductDetailUiState(), viewModel.uiState.value)
+    }
+
+    @Test
+    fun interruptedProductLoadCanResumeAfterVerification() = runTest {
+        val auth = authenticatedAuth()
+        val repo = FakeCatalogRepository()
+        val originalAction = repo.detailAction
+        val pending = CompletableDeferred<Unit>()
+        repo.detailAction = { id, limit, cursor ->
+            pending.await()
+            originalAction(id, limit, cursor)
+        }
+        val viewModel = ProductDetailViewModel(repo, auth)
+        viewModel.load(productId)
+        assertEquals(ProductDetailStatus.LOADING, viewModel.uiState.value.status)
+        auth.states.value = SessionState.Checking
+        assertEquals(ProductDetailStatus.IDLE, viewModel.uiState.value.status)
+        repo.detailAction = originalAction
+        auth.states.value = SessionState.Authenticated(customer)
+        viewModel.load(productId)
+        assertEquals(ProductDetailStatus.CONTENT, viewModel.uiState.value.status)
     }
 
     private fun authenticatedAuth() =
